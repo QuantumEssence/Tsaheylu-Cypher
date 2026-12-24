@@ -417,14 +417,24 @@ function renderReferenceGrid() {
   const STEP_X = 62;
   const STEP_Y = 47;
 
+  // Read theme tokens for SVG / canvas consistency
+  const cs = getComputedStyle(document.documentElement);
+  const cGridLine = cs.getPropertyValue('--grid-line').trim() || 'rgba(232,236,242,0.1)';
+  const cTextMuted = cs.getPropertyValue('--text-muted').trim() || '#70798a';
+  const cText = cs.getPropertyValue('--text').trim() || '#e8ecf2';
+  const cSurface = cs.getPropertyValue('--surface').trim() || '#15181d';
+  const cSunken = cs.getPropertyValue('--surface-sunken').trim() || '#0b0d10';
+  const cScript = cs.getPropertyValue('--ink-script').trim() || '#38bdf8';
+  const cDigit = cs.getPropertyValue('--ink-digit').trim() || '#f5b942';
+
   // Vertical grid lines (x: -2 to 2)
   for (let gx = -2; gx <= 2; gx++) {
     const x = CX + gx * STEP_X;
     svg.appendChild(createSvgEl('line', {
       x1: x, y1: CY - 3 * STEP_Y,
       x2: x, y2: CY + 3 * STEP_Y,
-      stroke: '#22304a',
-      'stroke-width': gx === 0 ? '1.6' : '1',
+      stroke: cGridLine,
+      'stroke-width': gx === 0 ? '1.4' : '1',
       'stroke-dasharray': gx === 0 ? 'none' : '3,3'
     }));
   }
@@ -436,8 +446,8 @@ function renderReferenceGrid() {
     svg.appendChild(createSvgEl('line', {
       x1: CX - xSpan * STEP_X, y1: y,
       x2: CX + xSpan * STEP_X, y2: y,
-      stroke: '#22304a',
-      'stroke-width': gy === 0 ? '1.6' : '1',
+      stroke: cGridLine,
+      'stroke-width': gy === 0 ? '1.4' : '1',
       'stroke-dasharray': gy === 0 ? 'none' : '3,3'
     }));
   }
@@ -448,9 +458,9 @@ function renderReferenceGrid() {
       x: CX + gx * STEP_X,
       y: 18,
       'text-anchor': 'middle',
-      fill: '#7c8da6',
+      fill: cTextMuted,
       'font-size': '11',
-      'font-family': 'monospace'
+      'font-family': 'var(--font-mono)'
     });
     lbl.textContent = `x:${gx}`;
     svg.appendChild(lbl);
@@ -461,9 +471,9 @@ function renderReferenceGrid() {
       x: 16,
       y: CY + gy * STEP_Y + 4,
       'text-anchor': 'middle',
-      fill: '#7c8da6',
+      fill: cTextMuted,
       'font-size': '11',
-      'font-family': 'monospace'
+      'font-family': 'var(--font-mono)'
     });
     lbl.textContent = `${gy}`;
     svg.appendChild(lbl);
@@ -472,19 +482,19 @@ function renderReferenceGrid() {
   // Origin dot
   svg.appendChild(createSvgEl('circle', {
     cx: CX, cy: CY,
-    r: mode === 'numbers' ? '8' : '7',
-    fill: mode === 'numbers' ? '#070b12' : '#38bdf8',
-    stroke: '#38bdf8',
-    'stroke-width': '2'
+    r: mode === 'numbers' ? '8' : '6.5',
+    fill: mode === 'numbers' ? cSunken : cScript,
+    stroke: cScript,
+    'stroke-width': '1.8'
   }));
   const startLabel = createSvgEl('text', {
     x: CX, y: CY + 23,
     'text-anchor': 'middle',
-    fill: '#7c8da6',
-    'font-size': '10',
-    'font-family': 'monospace'
+    fill: cTextMuted,
+    'font-size': '11',
+    'font-family': 'var(--font-mono)'
   });
-  startLabel.textContent = 'START (0,0)';
+  startLabel.textContent = '(0, 0)';
   svg.appendChild(startLabel);
 
   // Character dots
@@ -499,30 +509,29 @@ function renderReferenceGrid() {
 
       if (!ch) {
         svg.appendChild(createSvgEl('circle', {
-          cx: x, cy: y, r: 4,
-          fill: '#22304a',
-          opacity: '0.6'
+          cx: x, cy: y, r: 3.5,
+          fill: cGridLine
         }));
         continue;
       }
 
       const isDigit = /^\d$/.test(ch);
-      const strokeColor = isDigit ? '#fbbf24' : '#38bdf8';
+      const strokeColor = isDigit ? cDigit : cScript;
 
       const g = createSvgEl('g', { style: 'cursor:pointer' });
       const circle = createSvgEl('circle', {
         cx: x, cy: y, r: 15,
-        fill: '#101724',
+        fill: cSurface,
         stroke: strokeColor,
-        'stroke-width': '1.6'
+        'stroke-width': '1.5'
       });
       const text = createSvgEl('text', {
-        x, y: y + 5,
+        x, y: y + 4.5,
         'text-anchor': 'middle',
-        fill: '#e2e8f0',
+        fill: cText,
         'font-size': '13',
-        'font-weight': '700',
-        'font-family': 'sans-serif'
+        'font-weight': '500',
+        'font-family': 'var(--font-sans)'
       });
       text.textContent = ch.toUpperCase();
 
@@ -531,12 +540,12 @@ function renderReferenceGrid() {
 
       g.addEventListener('mouseenter', () => {
         circle.setAttribute('fill', strokeColor);
-        text.setAttribute('fill', '#070b12');
-        el.refReadout.textContent = `${ch.toUpperCase()} → (${map[ch][0]}, ${map[ch][1]})`;
+        text.setAttribute('fill', cSunken);
+        el.refReadout.textContent = `${ch.toUpperCase()} (${map[ch][0]}, ${map[ch][1]})`;
       });
       g.addEventListener('mouseleave', () => {
-        circle.setAttribute('fill', '#101724');
-        text.setAttribute('fill', '#e2e8f0');
+        circle.setAttribute('fill', cSurface);
+        text.setAttribute('fill', cText);
       });
       g.addEventListener('click', () => {
         el.rawInput.value += ch;
@@ -554,7 +563,7 @@ function renderReferenceGrid() {
 // -----------------------------------------------------------------------------
 function handleUpdate() {
   const tokens = parseTokens(el.rawInput.value);
-  el.wordCount.textContent = `${tokens.length} Word${tokens.length === 1 ? '' : 's'}`;
+  el.wordCount.textContent = `${tokens.length} word${tokens.length === 1 ? '' : 's'}`;
   renderCoordinates(tokens);
   drawCipher();
 }
@@ -569,7 +578,7 @@ function getEntries() {
 
 function refreshEntriesDropdown(selectedKey = '') {
   const entries = getEntries();
-  el.savedDropdown.innerHTML = '<option value="">-- Load Saved Entry --</option>';
+  el.savedDropdown.innerHTML = '<option value="">Saved entries</option>';
   Object.keys(entries).sort().forEach(key => {
     const opt = document.createElement('option');
     opt.value = key;
