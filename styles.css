@@ -251,18 +251,18 @@ body {
   white-space: nowrap;
 }
 
-.btn-primary {
+.journal-bar .btn-primary {
   background: var(--btn-primary-bg);
   color: var(--btn-primary-fg);
   border-color: var(--btn-primary-bg);
 }
 
-.btn-primary:hover {
+.journal-bar .btn-primary:hover {
   background: var(--btn-primary-bg-hover);
   border-color: var(--btn-primary-bg-hover);
 }
 
-.btn-primary:active {
+.journal-bar .btn-primary:active {
   transform: scale(0.98);
 }
 
