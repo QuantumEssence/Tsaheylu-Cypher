@@ -139,44 +139,34 @@ function getLayoutMetrics(tokens) {
 
   const boxRect = el.canvasBox.getBoundingClientRect();
   const availableWidth = Math.max(boxRect.width - 32, 260);
-  const padX = Math.max(16, Math.round(16 * Math.min(scale, 1.5)));
-  const padY = Math.max(16, Math.round(16 * Math.min(scale, 1.5)));
+  const padX = Math.max(20, Math.round(20 * Math.min(scale, 1.5)));
+  const padY = Math.max(18, Math.round(18 * Math.min(scale, 1.5)));
   const innerMaxW = Math.max(availableWidth - padX * 2, baseWordBoxW);
 
-  // Measure each token so long words reserve enough space for their label
+  // Measure the widest label so all columns align vertically without overlap
   ctx.font = `${labelFontSize}px monospace`;
-  const tokenWidths = tokens.map(tok => {
-    const labelW = showLabels ? Math.ceil(ctx.measureText(tok.word).width) + 12 : 0;
-    return Math.max(baseWordBoxW, labelW);
-  });
+  const maxLabelW = showLabels
+    ? tokens.reduce((max, tok) => Math.max(max, Math.ceil(ctx.measureText(tok.word).width) + 12), 0)
+    : 0;
+  const colW = Math.min(innerMaxW, Math.max(baseWordBoxW, maxLabelW));
 
-  // Flow tokens into rows without overlapping labels
-  const placements = [];
-  let row = 0;
-  let cursorX = 0;
-  let maxRowUsedW = 0;
+  const cols = Math.max(1, Math.floor((innerMaxW + wordGap) / (colW + wordGap)));
+  const actualCols = Math.min(Math.max(tokens.length, 1), cols);
+  const totalRows = Math.ceil(Math.max(tokens.length, 1) / cols);
 
-  tokens.forEach((tok, idx) => {
-    const cellW = tokenWidths[idx];
-    if (cursorX > 0 && cursorX + cellW > innerMaxW) {
-      row += 1;
-      cursorX = 0;
-    }
-    const cx = padX + cursorX + cellW / 2;
+  const gridUsedW = actualCols * colW + (actualCols - 1) * wordGap;
+  const cssWidth = Math.min(availableWidth, Math.max(gridUsedW + padX * 2, Math.min(availableWidth, 280)));
+  const cssHeight = totalRows * rowBoxH + padY * 2;
+  const gridOffsetX = (cssWidth - gridUsedW) / 2;
+
+  const placements = tokens.map((tok, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const cx = gridOffsetX + col * (colW + wordGap) + colW / 2;
     const cy = padY + row * rowBoxH + glyphBoxH / 2;
     const labelY = padY + row * rowBoxH + glyphBoxH + labelFontSize + 2;
-    placements.push({ tok, cx, cy, labelY, cellW });
-    cursorX += cellW;
-    if (cursorX > maxRowUsedW) maxRowUsedW = cursorX;
-    cursorX += wordGap;
+    return { tok, cx, cy, labelY, cellW: colW };
   });
-
-  const totalRows = Math.max(row + 1, 1);
-  const cssWidth = Math.min(
-    availableWidth,
-    Math.max(tokens.length > 0 ? maxRowUsedW + padX * 2 : 280, Math.min(availableWidth, 280))
-  );
-  const cssHeight = totalRows * rowBoxH + padY * 2;
 
   return {
     sizePt,
