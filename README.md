@@ -4,16 +4,16 @@ A lightweight, standalone web app that turns words and numbers into **Tsaheylu S
 
 ## Features
 
-- **Cipher Studio**
+- **Studio**
   - **Text:** Type plain words, numbers, or mixed text.
-  - **Coordinates:** View and copy the ordered `(x, y)` coordinates.
-  - **Script:** Render crisp, Retina-ready Tsaheylu glyphs with **Linear** or **Orbital** line styles, adjustable **Scale**, optional **Guides**, optional word **Labels**, and **PNG / SVG export**.
+  - **Script:** Render crisp, Retina-ready linear Tsaheylu glyphs with adjustable **Scale**, optional **Guides**, optional word **Labels**, and **PNG / SVG export** named after your entry title.
+  - **Coordinates:** View and copy the ordered `(x, y)` coordinates below the script.
 - **Decoder**
   - Paste `(x, y)` coordinates (comma-separated per word) to translate them back into letters and numbers automatically.
 - **Interactive Grid Map**
   - Inspect all letter (`a–z`) and outer-ring number (`0–9`) positions together on the 7&times;7 grid. Click any dot to append that character directly to your text.
 - **Browser Journal**
-  - Save, load, delete, back up (`.json`), and restore journal entries directly in `localStorage`.
+  - Save, load, delete, back up (`.json`), and restore journal entries directly in `localStorage`. On supported browsers, Backup and Restore remember your chosen folder and reopen it next time.
 
 ## How the Grid Works
 

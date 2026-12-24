@@ -40,10 +40,8 @@
         <button id="btnSave" type="button" class="btn-primary">Save</button>
         <button id="btnDelete" type="button" class="btn-danger">Delete</button>
         <button id="btnExportJson" type="button" class="btn-ghost">Backup</button>
-        <label class="btn-ghost file-label" title="Restore entries from a JSON backup" tabindex="0">
-          Restore
-          <input type="file" id="importJsonInput" accept="application/json" hidden />
-        </label>
+        <button id="btnRestoreJson" type="button" class="btn-ghost">Restore</button>
+        <input type="file" id="importJsonInput" accept="application/json" hidden />
       </section>
 
       <section class="tier-panel">
@@ -64,25 +62,9 @@
       <section class="tier-panel">
         <div class="tier-header">
           <div class="tier-label-group">
-            <span class="section-label">Coordinates</span>
-          </div>
-          <div class="header-actions">
-            <button id="btnCopyCoords" type="button" class="btn-inline">Copy</button>
-          </div>
-        </div>
-        <div id="coordDisplay" class="coordinates-area" aria-live="polite"></div>
-      </section>
-
-      <section class="tier-panel">
-        <div class="tier-header">
-          <div class="tier-label-group">
             <span class="section-label">Script</span>
           </div>
           <div class="canvas-toolbar">
-            <select id="lineStyleSelect" aria-label="Line style">
-              <option value="linear">Linear</option>
-              <option value="orbital">Orbital</option>
-            </select>
             <label class="scale-control" title="Glyph scale">
               <span>Scale</span>
               <input type="range" id="scaleSlider" min="1" max="2.5" step="0.1" value="1.3" />
@@ -102,6 +84,18 @@
         <div class="canvas-container" id="canvasBox">
           <canvas id="cipherCanvas" aria-label="Rendered Tsaheylu cipher script"></canvas>
         </div>
+      </section>
+
+      <section class="tier-panel">
+        <div class="tier-header">
+          <div class="tier-label-group">
+            <span class="section-label">Coordinates</span>
+          </div>
+          <div class="header-actions">
+            <button id="btnCopyCoords" type="button" class="btn-inline">Copy</button>
+          </div>
+        </div>
+        <div id="coordDisplay" class="coordinates-area" aria-live="polite"></div>
       </section>
     </main>
 

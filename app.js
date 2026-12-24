@@ -49,7 +49,6 @@ const el = {
   rawInput: document.getElementById('rawInput'),
   wordCount: document.getElementById('wordCount'),
   coordDisplay: document.getElementById('coordDisplay'),
-  lineStyleSelect: document.getElementById('lineStyleSelect'),
   scaleSlider: document.getElementById('scaleSlider'),
   showGuidesToggle: document.getElementById('showGuidesToggle'),
   showLabelsToggle: document.getElementById('showLabelsToggle'),
@@ -61,6 +60,7 @@ const el = {
   refReadout: document.getElementById('refReadout'),
   refGridSvg: document.getElementById('refGridSvg'),
   importJsonInput: document.getElementById('importJsonInput'),
+  btnRestoreJson: document.getElementById('btnRestoreJson'),
   toast: document.getElementById('toast')
 };
 
@@ -125,32 +125,8 @@ function getLayoutMetrics(tokens) {
   return { scale, gridStep, wordBoxW, rowBoxH, padX, padY, cols, cssWidth, cssHeight, showLabels };
 }
 
-function computeOrbitalControl(lastX, lastY, targetX, targetY, curX, curY, scale) {
-  const midX = (lastX + targetX) / 2;
-  const midY = (lastY + targetY) / 2;
-  const dx = targetX - lastX;
-  const dy = targetY - lastY;
-  const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-
-  const vecOriginX = midX - curX;
-  const vecOriginY = midY - curY;
-  const normLen = Math.sqrt(vecOriginX * vecOriginX + vecOriginY * vecOriginY);
-
-  if (normLen < 0.1) {
-    return {
-      cx: midX + (dy / dist) * (6 * scale),
-      cy: midY - (dx / dist) * (6 * scale)
-    };
-  }
-  return {
-    cx: midX + (vecOriginX / normLen) * (dist * 0.35),
-    cy: midY + (vecOriginY / normLen) * (dist * 0.35)
-  };
-}
-
 function drawCipher() {
   const tokens = parseTokens(el.rawInput.value);
-  const style = el.lineStyleSelect.value;
   const showGuides = el.showGuidesToggle.checked;
   const m = getLayoutMetrics(tokens);
 
@@ -197,19 +173,17 @@ function drawCipher() {
       ctx.fill();
     }
 
-    // Glyph path
+    // Glyph path (linear)
     if (tok.sequence.length > 0) {
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = Math.max(1.3, 1.35 * Math.min(m.scale, 1.4));
       ctx.lineCap = 'round';
-      ctx.lineJoin = style === 'linear' ? 'miter' : 'round';
+      ctx.lineJoin = 'miter';
 
-      let lastX = curX;
-      let lastY = curY;
       let prevChar = '';
 
       ctx.beginPath();
-      ctx.moveTo(lastX, lastY);
+      ctx.moveTo(curX, curY);
 
       tok.sequence.forEach(({ char, vec }) => {
         const targetX = curX + vec[0] * m.gridStep;
@@ -222,15 +196,10 @@ function drawCipher() {
           ctx.stroke();
           ctx.beginPath();
           ctx.moveTo(targetX, targetY);
-        } else if (style === 'orbital') {
-          const ctrl = computeOrbitalControl(lastX, lastY, targetX, targetY, curX, curY, m.scale);
-          ctx.quadraticCurveTo(ctrl.cx, ctrl.cy, targetX, targetY);
         } else {
           ctx.lineTo(targetX, targetY);
         }
 
-        lastX = targetX;
-        lastY = targetY;
         prevChar = char;
       });
       ctx.stroke();
@@ -269,7 +238,7 @@ function drawMatrixGuides(cx, cy, gridStep) {
 // -----------------------------------------------------------------------------
 function getSafeFileTitle() {
   const raw = el.entryTitle.value.trim() || 'tsaheylu_cipher';
-  return raw.replace(/[^a-z0-9_-]+/gi, '_').replace(/^_+|_+$/g, '') || 'tsaheylu_cipher';
+  return raw.replace(/[<>:"/\\|?*\x00-\x1f]+/g, '').replace(/[. ]+$/, '').trim() || 'tsaheylu_cipher';
 }
 
 function exportCanvasImage() {
@@ -283,15 +252,14 @@ function exportCanvasImage() {
   expCtx.drawImage(el.canvas, 0, 0);
 
   const link = document.createElement('a');
-  link.download = `${getSafeFileTitle()}_script.png`;
+  link.download = `${getSafeFileTitle()}.png`;
   link.href = exportCanvas.toDataURL('image/png');
   link.click();
-  showToast('Exported PNG');
+  showToast(`Exported ${getSafeFileTitle()}.png`);
 }
 
 function exportSvgImage() {
   const tokens = parseTokens(el.rawInput.value);
-  const style = el.lineStyleSelect.value;
   const showGuides = el.showGuidesToggle.checked;
   const m = getLayoutMetrics(tokens);
   const parts = [
@@ -324,10 +292,7 @@ function exportSvgImage() {
 
     if (tok.sequence.length > 0) {
       const strokeW = Math.max(1.3, 1.35 * Math.min(m.scale, 1.4)).toFixed(2);
-      const join = style === 'linear' ? 'miter' : 'round';
       let d = `M ${curX.toFixed(2)} ${curY.toFixed(2)}`;
-      let lastX = curX;
-      let lastY = curY;
       let prevChar = '';
       const loops = [];
 
@@ -337,19 +302,14 @@ function exportSvgImage() {
 
         if (char === prevChar) {
           loops.push(`<circle cx="${targetX.toFixed(2)}" cy="${targetY.toFixed(2)}" r="${(2.6 * Math.min(m.scale, 1.4)).toFixed(2)}" fill="none" stroke="#38bdf8" stroke-width="${strokeW}"/>`);
-        } else if (style === 'orbital') {
-          const ctrl = computeOrbitalControl(lastX, lastY, targetX, targetY, curX, curY, m.scale);
-          d += ` Q ${ctrl.cx.toFixed(2)} ${ctrl.cy.toFixed(2)} ${targetX.toFixed(2)} ${targetY.toFixed(2)}`;
         } else {
           d += ` L ${targetX.toFixed(2)} ${targetY.toFixed(2)}`;
         }
 
-        lastX = targetX;
-        lastY = targetY;
         prevChar = char;
       });
 
-      parts.push(`<path d="${d}" fill="none" stroke="#38bdf8" stroke-width="${strokeW}" stroke-linecap="round" stroke-linejoin="${join}"/>`);
+      parts.push(`<path d="${d}" fill="none" stroke="#38bdf8" stroke-width="${strokeW}" stroke-linecap="round" stroke-linejoin="miter"/>`);
       parts.push(...loops);
     }
 
@@ -363,11 +323,11 @@ function exportSvgImage() {
   const blob = new Blob([parts.join('\n')], { type: 'image/svg+xml' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
-  link.download = `${getSafeFileTitle()}_script.svg`;
+  link.download = `${getSafeFileTitle()}.svg`;
   link.href = url;
   link.click();
   URL.revokeObjectURL(url);
-  showToast('Exported SVG');
+  showToast(`Exported ${getSafeFileTitle()}.svg`);
 }
 
 // -----------------------------------------------------------------------------
@@ -645,16 +605,172 @@ function deleteCurrentEntry() {
   showToast(`Deleted "${title}"`);
 }
 
-function exportJSON() {
-  const data = JSON.stringify(getEntries(), null, 2);
+const HANDLE_DB_NAME = 'tsaheylu_fs_handles';
+const HANDLE_STORE_NAME = 'handles';
+const BACKUP_DIR_KEY = 'backup_dir';
+
+function openHandleDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(HANDLE_DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(HANDLE_STORE_NAME)) {
+        req.result.createObjectStore(HANDLE_STORE_NAME);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function getSavedBackupDir() {
+  try {
+    const db = await openHandleDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(HANDLE_STORE_NAME, 'readonly');
+      const req = tx.objectStore(HANDLE_STORE_NAME).get(BACKUP_DIR_KEY);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function saveBackupDir(handle) {
+  try {
+    const db = await openHandleDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(HANDLE_STORE_NAME, 'readwrite');
+      tx.objectStore(HANDLE_STORE_NAME).put(handle, BACKUP_DIR_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Ignore storage failures silently
+  }
+}
+
+function getBackupFileName() {
+  const title = el.entryTitle.value.trim();
+  if (title) {
+    return `${getSafeFileTitle()}.json`;
+  }
+  return `tsaheylu_journal_backup_${new Date().toISOString().slice(0, 10)}.json`;
+}
+
+function mergeRestoredEntries(rawJson) {
+  const parsed = JSON.parse(String(rawJson));
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Invalid format');
+  }
+  const merged = { ...getEntries(), ...parsed };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+  refreshEntriesDropdown();
+  showToast('Backup restored');
+}
+
+function fallbackDownloadJson(data, filename) {
   const blob = new Blob([data], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
-  link.download = `tsaheylu_journal_backup_${new Date().toISOString().slice(0, 10)}.json`;
+  link.download = filename;
   link.href = url;
   link.click();
   URL.revokeObjectURL(url);
-  showToast('Backup downloaded');
+  showToast(`Backed up ${filename}`);
+}
+
+async function exportJSON() {
+  const data = JSON.stringify(getEntries(), null, 2);
+  const filename = getBackupFileName();
+
+  if (typeof window.showDirectoryPicker !== 'function') {
+    fallbackDownloadJson(data, filename);
+    return;
+  }
+
+  let dirHandle;
+  const savedDir = await getSavedBackupDir();
+
+  try {
+    dirHandle = await window.showDirectoryPicker({
+      mode: 'readwrite',
+      startIn: savedDir || 'documents'
+    });
+  } catch (err) {
+    if (err?.name === 'AbortError') return;
+    // Retry with documents if the remembered handle is no longer valid
+    try {
+      dirHandle = await window.showDirectoryPicker({
+        mode: 'readwrite',
+        startIn: 'documents'
+      });
+    } catch (retryErr) {
+      if (retryErr?.name === 'AbortError') return;
+      fallbackDownloadJson(data, filename);
+      return;
+    }
+  }
+
+  try {
+    await saveBackupDir(dirHandle);
+    const fileHandle = await dirHandle.getFileHandle(filename, { create: true });
+    const writable = await fileHandle.createWritable();
+    await writable.write(data);
+    await writable.close();
+    showToast(`Saved ${filename} to ${dirHandle.name}`);
+  } catch {
+    fallbackDownloadJson(data, filename);
+  }
+}
+
+async function triggerRestoreJSON() {
+  if (typeof window.showOpenFilePicker !== 'function') {
+    el.importJsonInput.click();
+    return;
+  }
+
+  const savedDir = await getSavedBackupDir();
+  let fileHandle;
+
+  try {
+    [fileHandle] = await window.showOpenFilePicker({
+      startIn: savedDir || 'documents',
+      types: [
+        {
+          description: 'JSON Backup',
+          accept: { 'application/json': ['.json'] }
+        }
+      ],
+      multiple: false
+    });
+  } catch (err) {
+    if (err?.name === 'AbortError') return;
+    try {
+      [fileHandle] = await window.showOpenFilePicker({
+        startIn: 'documents',
+        types: [
+          {
+            description: 'JSON Backup',
+            accept: { 'application/json': ['.json'] }
+          }
+        ],
+        multiple: false
+      });
+    } catch (retryErr) {
+      if (retryErr?.name === 'AbortError') return;
+      el.importJsonInput.click();
+      return;
+    }
+  }
+
+  try {
+    const file = await fileHandle.getFile();
+    const text = await file.text();
+    mergeRestoredEntries(text);
+  } catch {
+    showToast('Could not read backup file');
+  }
 }
 
 function importJSON(event) {
@@ -663,14 +779,7 @@ function importJSON(event) {
   const reader = new FileReader();
   reader.onload = () => {
     try {
-      const parsed = JSON.parse(String(reader.result));
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        throw new Error('Invalid format');
-      }
-      const merged = { ...getEntries(), ...parsed };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
-      refreshEntriesDropdown();
-      showToast('Backup restored');
+      mergeRestoredEntries(reader.result);
     } catch {
       showToast('Could not read backup file');
     } finally {
@@ -702,7 +811,6 @@ el.tabs.forEach(btn => {
 });
 
 el.rawInput.addEventListener('input', handleUpdate);
-el.lineStyleSelect.addEventListener('change', drawCipher);
 el.scaleSlider.addEventListener('input', drawCipher);
 el.showGuidesToggle.addEventListener('change', drawCipher);
 el.showLabelsToggle.addEventListener('change', drawCipher);
@@ -712,6 +820,7 @@ document.getElementById('btnNew').addEventListener('click', newEntry);
 document.getElementById('btnSave').addEventListener('click', saveCurrentEntry);
 document.getElementById('btnDelete').addEventListener('click', deleteCurrentEntry);
 document.getElementById('btnExportJson').addEventListener('click', exportJSON);
+el.btnRestoreJson.addEventListener('click', triggerRestoreJSON);
 el.importJsonInput.addEventListener('change', importJSON);
 
 document.getElementById('btnCopyCoords').addEventListener('click', async () => {
