@@ -1,0 +1,732 @@
+// -----------------------------------------------------------------------------
+// 1. CARTESIAN 5x7 GRID MAPS
+// -----------------------------------------------------------------------------
+const tsaheyluGrid = {
+  a: [0, -1],  b: [0, -2],  c: [0, -3],
+  d: [1, -2],  e: [1, -1],  f: [2, -2],  g: [2, -1],
+  h: [1, 0],   i: [2, 0],
+  j: [2, 1],   k: [1, 1],   l: [2, 2],   m: [1, 2],
+  n: [0, 1],   o: [0, 2],   p: [0, 3],
+  q: [-1, 2],  r: [-1, 1],  s: [-2, 2],  t: [-2, 1],
+  u: [-1, 0],  v: [-2, 0],
+  w: [-2, -1], x: [-1, -1], y: [-2, -2], z: [-1, -2]
+};
+
+const numberGrid = {
+  '1': [0, -1],  '2': [0, -3],  '3': [1, -1],
+  '4': [1, 0],   '5': [1, 1],   '6': [0, 1],
+  '7': [0, 3],   '8': [-1, 1],  '9': [-1, 0],
+  '0': [-1, -1]
+};
+
+const reverseLetters = buildReverseMap(tsaheyluGrid);
+const reverseNumbers = buildReverseMap(numberGrid);
+
+function buildReverseMap(map) {
+  const rev = {};
+  for (const [ch, vec] of Object.entries(map)) {
+    rev[`${vec[0]},${vec[1]}`] = ch;
+  }
+  return rev;
+}
+
+const BASE_GRID_STEP = 5.5;
+const BASE_WORD_BOX_W = 38;
+const BASE_ROW_BOX_H = 46;
+const STORAGE_KEY = 'tsaheylu_journal_entries';
+
+const el = {
+  tabs: document.querySelectorAll('.tab-btn'),
+  panels: {
+    studio: document.getElementById('tab-studio'),
+    decoder: document.getElementById('tab-decoder'),
+    reference: document.getElementById('tab-reference')
+  },
+  entryTitle: document.getElementById('entryTitle'),
+  savedDropdown: document.getElementById('savedEntriesDropdown'),
+  rawInput: document.getElementById('rawInput'),
+  wordCount: document.getElementById('wordCount'),
+  coordDisplay: document.getElementById('coordDisplay'),
+  lineStyleSelect: document.getElementById('lineStyleSelect'),
+  scaleSlider: document.getElementById('scaleSlider'),
+  showGuidesToggle: document.getElementById('showGuidesToggle'),
+  showLabelsToggle: document.getElementById('showLabelsToggle'),
+  canvasBox: document.getElementById('canvasBox'),
+  canvas: document.getElementById('cipherCanvas'),
+  decodeInput: document.getElementById('decodeInput'),
+  decodeModeSelect: document.getElementById('decodeModeSelect'),
+  decodeOutput: document.getElementById('decodeOutput'),
+  refModeSelect: document.getElementById('refModeSelect'),
+  refReadout: document.getElementById('refReadout'),
+  refGridSvg: document.getElementById('refGridSvg'),
+  importJsonInput: document.getElementById('importJsonInput'),
+  toast: document.getElementById('toast')
+};
+
+const ctx = el.canvas.getContext('2d');
+let toastTimer = null;
+
+function showToast(message) {
+  el.toast.textContent = message;
+  el.toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.toast.classList.remove('show'), 2200);
+}
+
+// -----------------------------------------------------------------------------
+// 2. TOKEN PARSER & LEVEL 2 OUTPUT
+// -----------------------------------------------------------------------------
+function parseTokens(rawText) {
+  const words = rawText.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return words.map(word => {
+    const isNumeric = /^\d+$/.test(word);
+    const map = isNumeric ? numberGrid : tsaheyluGrid;
+    const sequence = [];
+    for (const ch of word) {
+      if (map[ch] !== undefined) {
+        sequence.push({ char: ch, vec: map[ch] });
+      }
+    }
+    return { word, isNumeric, sequence };
+  });
+}
+
+function renderCoordinates(tokens) {
+  if (tokens.length === 0) {
+    el.coordDisplay.textContent = '// No content typed yet.';
+    return;
+  }
+
+  el.coordDisplay.textContent = tokens
+    .map(t => (t.sequence.length === 0 ? '()' : t.sequence.map(i => `(${i.vec[0]},${i.vec[1]})`).join(' ')))
+    .join(', ');
+}
+
+// -----------------------------------------------------------------------------
+// 3. LEVEL 3: CANVAS RENDERER
+// -----------------------------------------------------------------------------
+function getLayoutMetrics(tokens) {
+  const scale = parseFloat(el.scaleSlider.value) || 1;
+  const gridStep = BASE_GRID_STEP * scale;
+  const wordBoxW = BASE_WORD_BOX_W * scale;
+  const showLabels = el.showLabelsToggle.checked;
+  const rowBoxH = BASE_ROW_BOX_H * scale + (showLabels ? 14 : 0);
+
+  const boxRect = el.canvasBox.getBoundingClientRect();
+  const availableWidth = Math.max(boxRect.width - 28, 260);
+  const padX = Math.max(18, 20 * scale * 0.8);
+  const padY = Math.max(18, 20 * scale * 0.8);
+
+  const cols = Math.max(1, Math.floor((availableWidth - padX * 2) / wordBoxW));
+  const cssWidth = Math.min(availableWidth, cols * wordBoxW + padX * 2);
+  const totalRows = Math.ceil(Math.max(tokens.length, 1) / cols);
+  const cssHeight = totalRows * rowBoxH + padY * 2;
+
+  return { scale, gridStep, wordBoxW, rowBoxH, padX, padY, cols, cssWidth, cssHeight, showLabels };
+}
+
+function computeOrbitalControl(lastX, lastY, targetX, targetY, curX, curY, scale) {
+  const midX = (lastX + targetX) / 2;
+  const midY = (lastY + targetY) / 2;
+  const dx = targetX - lastX;
+  const dy = targetY - lastY;
+  const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+
+  const vecOriginX = midX - curX;
+  const vecOriginY = midY - curY;
+  const normLen = Math.sqrt(vecOriginX * vecOriginX + vecOriginY * vecOriginY);
+
+  if (normLen < 0.1) {
+    return {
+      cx: midX + (dy / dist) * (6 * scale),
+      cy: midY - (dx / dist) * (6 * scale)
+    };
+  }
+  return {
+    cx: midX + (vecOriginX / normLen) * (dist * 0.35),
+    cy: midY + (vecOriginY / normLen) * (dist * 0.35)
+  };
+}
+
+function drawCipher() {
+  const tokens = parseTokens(el.rawInput.value);
+  const style = el.lineStyleSelect.value;
+  const showGuides = el.showGuidesToggle.checked;
+  const m = getLayoutMetrics(tokens);
+
+  const dpr = window.devicePixelRatio || 1;
+  el.canvas.width = Math.floor(m.cssWidth * dpr);
+  el.canvas.height = Math.floor(m.cssHeight * dpr);
+  el.canvas.style.width = `${m.cssWidth}px`;
+  el.canvas.style.height = `${m.cssHeight}px`;
+
+  ctx.resetTransform();
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, m.cssWidth, m.cssHeight);
+
+  if (tokens.length === 0) {
+    ctx.fillStyle = 'rgba(124, 141, 166, 0.55)';
+    ctx.font = '13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Type in Level 1 to draw Tsaheylu script', m.cssWidth / 2, m.cssHeight / 2);
+    return;
+  }
+
+  tokens.forEach((tok, idx) => {
+    const col = idx % m.cols;
+    const row = Math.floor(idx / m.cols);
+    const curX = m.padX + col * m.wordBoxW + m.wordBoxW / 2;
+    const labelOffset = m.showLabels ? 7 : 0;
+    const curY = m.padY + row * m.rowBoxH + (m.rowBoxH - labelOffset * 2) / 2;
+
+    if (showGuides) {
+      drawMatrixGuides(curX, curY, m.gridStep);
+    }
+
+    // Center anchor dot
+    ctx.beginPath();
+    ctx.arc(curX, curY, 2.1 * Math.min(m.scale, 1.4), 0, Math.PI * 2);
+    if (tok.isNumeric) {
+      ctx.fillStyle = '#05080e';
+      ctx.fill();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#38bdf8';
+      ctx.fill();
+    }
+
+    // Glyph path
+    if (tok.sequence.length > 0) {
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = Math.max(1.3, 1.35 * Math.min(m.scale, 1.4));
+      ctx.lineCap = 'round';
+      ctx.lineJoin = style === 'linear' ? 'miter' : 'round';
+
+      let lastX = curX;
+      let lastY = curY;
+      let prevChar = '';
+
+      ctx.beginPath();
+      ctx.moveTo(lastX, lastY);
+
+      tok.sequence.forEach(({ char, vec }) => {
+        const targetX = curX + vec[0] * m.gridStep;
+        const targetY = curY + vec[1] * m.gridStep;
+
+        if (char === prevChar) {
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(targetX, targetY, 2.6 * Math.min(m.scale, 1.4), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(targetX, targetY);
+        } else if (style === 'orbital') {
+          const ctrl = computeOrbitalControl(lastX, lastY, targetX, targetY, curX, curY, m.scale);
+          ctx.quadraticCurveTo(ctrl.cx, ctrl.cy, targetX, targetY);
+        } else {
+          ctx.lineTo(targetX, targetY);
+        }
+
+        lastX = targetX;
+        lastY = targetY;
+        prevChar = char;
+      });
+      ctx.stroke();
+    }
+
+    if (m.showLabels) {
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.8)';
+      ctx.font = '11px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(tok.word, curX, m.padY + (row + 1) * m.rowBoxH - 4);
+    }
+  });
+}
+
+function drawMatrixGuides(cx, cy, gridStep) {
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+  for (let gx = -2; gx <= 2; gx++) {
+    for (let gy = -3; gy <= 3; gy++) {
+      if ((gy === -3 || gy === 3) && gx !== 0) continue;
+      ctx.beginPath();
+      ctx.arc(cx + gx * gridStep, cy + gy * gridStep, 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 4. EXPORTS (PNG & SVG)
+// -----------------------------------------------------------------------------
+function getSafeFileTitle() {
+  const raw = el.entryTitle.value.trim() || 'tsaheylu_cipher';
+  return raw.replace(/[^a-z0-9_-]+/gi, '_').replace(/^_+|_+$/g, '') || 'tsaheylu_cipher';
+}
+
+function exportCanvasImage() {
+  const exportCanvas = document.createElement('canvas');
+  exportCanvas.width = el.canvas.width;
+  exportCanvas.height = el.canvas.height;
+  const expCtx = exportCanvas.getContext('2d');
+
+  expCtx.fillStyle = '#05080e';
+  expCtx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+  expCtx.drawImage(el.canvas, 0, 0);
+
+  const link = document.createElement('a');
+  link.download = `${getSafeFileTitle()}_script.png`;
+  link.href = exportCanvas.toDataURL('image/png');
+  link.click();
+  showToast('Exported PNG');
+}
+
+function exportSvgImage() {
+  const tokens = parseTokens(el.rawInput.value);
+  const style = el.lineStyleSelect.value;
+  const showGuides = el.showGuidesToggle.checked;
+  const m = getLayoutMetrics(tokens);
+  const parts = [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${m.cssWidth}" height="${m.cssHeight}" viewBox="0 0 ${m.cssWidth} ${m.cssHeight}">`,
+    `<rect width="100%" height="100%" fill="#05080e"/>`
+  ];
+
+  tokens.forEach((tok, idx) => {
+    const col = idx % m.cols;
+    const row = Math.floor(idx / m.cols);
+    const curX = m.padX + col * m.wordBoxW + m.wordBoxW / 2;
+    const labelOffset = m.showLabels ? 7 : 0;
+    const curY = m.padY + row * m.rowBoxH + (m.rowBoxH - labelOffset * 2) / 2;
+
+    if (showGuides) {
+      for (let gx = -2; gx <= 2; gx++) {
+        for (let gy = -3; gy <= 3; gy++) {
+          if ((gy === -3 || gy === 3) && gx !== 0) continue;
+          parts.push(`<circle cx="${(curX + gx * m.gridStep).toFixed(2)}" cy="${(curY + gy * m.gridStep).toFixed(2)}" r="0.9" fill="rgba(148,163,184,0.22)"/>`);
+        }
+      }
+    }
+
+    const anchorR = (2.1 * Math.min(m.scale, 1.4)).toFixed(2);
+    if (tok.isNumeric) {
+      parts.push(`<circle cx="${curX.toFixed(2)}" cy="${curY.toFixed(2)}" r="${anchorR}" fill="#05080e" stroke="#38bdf8" stroke-width="1.3"/>`);
+    } else {
+      parts.push(`<circle cx="${curX.toFixed(2)}" cy="${curY.toFixed(2)}" r="${anchorR}" fill="#38bdf8"/>`);
+    }
+
+    if (tok.sequence.length > 0) {
+      const strokeW = Math.max(1.3, 1.35 * Math.min(m.scale, 1.4)).toFixed(2);
+      const join = style === 'linear' ? 'miter' : 'round';
+      let d = `M ${curX.toFixed(2)} ${curY.toFixed(2)}`;
+      let lastX = curX;
+      let lastY = curY;
+      let prevChar = '';
+      const loops = [];
+
+      tok.sequence.forEach(({ char, vec }) => {
+        const targetX = curX + vec[0] * m.gridStep;
+        const targetY = curY + vec[1] * m.gridStep;
+
+        if (char === prevChar) {
+          loops.push(`<circle cx="${targetX.toFixed(2)}" cy="${targetY.toFixed(2)}" r="${(2.6 * Math.min(m.scale, 1.4)).toFixed(2)}" fill="none" stroke="#38bdf8" stroke-width="${strokeW}"/>`);
+        } else if (style === 'orbital') {
+          const ctrl = computeOrbitalControl(lastX, lastY, targetX, targetY, curX, curY, m.scale);
+          d += ` Q ${ctrl.cx.toFixed(2)} ${ctrl.cy.toFixed(2)} ${targetX.toFixed(2)} ${targetY.toFixed(2)}`;
+        } else {
+          d += ` L ${targetX.toFixed(2)} ${targetY.toFixed(2)}`;
+        }
+
+        lastX = targetX;
+        lastY = targetY;
+        prevChar = char;
+      });
+
+      parts.push(`<path d="${d}" fill="none" stroke="#38bdf8" stroke-width="${strokeW}" stroke-linecap="round" stroke-linejoin="${join}"/>`);
+      parts.push(...loops);
+    }
+
+    if (m.showLabels) {
+      const safeWord = tok.word.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      parts.push(`<text x="${curX.toFixed(2)}" y="${(m.padY + (row + 1) * m.rowBoxH - 4).toFixed(2)}" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="monospace">${safeWord}</text>`);
+    }
+  });
+
+  parts.push('</svg>');
+  const blob = new Blob([parts.join('\n')], { type: 'image/svg+xml' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.download = `${getSafeFileTitle()}_script.svg`;
+  link.href = url;
+  link.click();
+  URL.revokeObjectURL(url);
+  showToast('Exported SVG');
+}
+
+// -----------------------------------------------------------------------------
+// 5. COORDINATE DECODER
+// -----------------------------------------------------------------------------
+function decodeCoordinates() {
+  const raw = el.decodeInput.value.trim();
+  if (!raw) {
+    el.decodeOutput.textContent = 'Paste coordinates above to translate them back into text.';
+    return;
+  }
+
+  const lookup = el.decodeModeSelect.value === 'numbers' ? reverseNumbers : reverseLetters;
+  const wordGroups = raw.split(',');
+
+  const decodedWords = wordGroups.map(group => {
+    const matches = [...group.matchAll(/\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)/g)];
+    if (matches.length === 0) return '';
+    return matches.map(m => lookup[`${m[1]},${m[2]}`] ?? '?').join('');
+  }).filter(Boolean);
+
+  el.decodeOutput.textContent = decodedWords.length > 0
+    ? decodedWords.join(' ')
+    : 'No valid (x,y) coordinates found.';
+}
+
+// -----------------------------------------------------------------------------
+// 6. INTERACTIVE REFERENCE GRID MAP
+// -----------------------------------------------------------------------------
+function createSvgEl(tag, attrs = {}) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    node.setAttribute(k, v);
+  }
+  return node;
+}
+
+function renderReferenceGrid() {
+  const svg = el.refGridSvg;
+  svg.innerHTML = '';
+
+  const mode = el.refModeSelect.value;
+  const map = mode === 'numbers' ? numberGrid : tsaheyluGrid;
+  const rev = mode === 'numbers' ? reverseNumbers : reverseLetters;
+
+  const CX = 200;
+  const CY = 175;
+  const STEP_X = 64;
+  const STEP_Y = 46;
+
+  // Grid lines
+  for (let gx = -2; gx <= 2; gx++) {
+    const x = CX + gx * STEP_X;
+    const yMin = gx === 0 ? -3 : -2;
+    const yMax = gx === 0 ? 3 : 2;
+    svg.appendChild(createSvgEl('line', {
+      x1: x, y1: CY + yMin * STEP_Y,
+      x2: x, y2: CY + yMax * STEP_Y,
+      stroke: '#22304a',
+      'stroke-width': gx === 0 ? '1.6' : '1',
+      'stroke-dasharray': gx === 0 ? 'none' : '3,3'
+    }));
+  }
+
+  for (let gy = -2; gy <= 2; gy++) {
+    const y = CY + gy * STEP_Y;
+    svg.appendChild(createSvgEl('line', {
+      x1: CX - 2 * STEP_X, y1: y,
+      x2: CX + 2 * STEP_X, y2: y,
+      stroke: '#22304a',
+      'stroke-width': gy === 0 ? '1.6' : '1',
+      'stroke-dasharray': gy === 0 ? 'none' : '3,3'
+    }));
+  }
+
+  // Axis labels
+  for (let gx = -2; gx <= 2; gx++) {
+    const lbl = createSvgEl('text', {
+      x: CX + gx * STEP_X,
+      y: 16,
+      'text-anchor': 'middle',
+      fill: '#7c8da6',
+      'font-size': '11',
+      'font-family': 'monospace'
+    });
+    lbl.textContent = `x:${gx}`;
+    svg.appendChild(lbl);
+  }
+
+  for (let gy = -3; gy <= 3; gy++) {
+    const lbl = createSvgEl('text', {
+      x: 18,
+      y: CY + gy * STEP_Y + 4,
+      'text-anchor': 'middle',
+      fill: '#7c8da6',
+      'font-size': '11',
+      'font-family': 'monospace'
+    });
+    lbl.textContent = `${gy}`;
+    svg.appendChild(lbl);
+  }
+
+  // Origin dot
+  svg.appendChild(createSvgEl('circle', {
+    cx: CX, cy: CY,
+    r: mode === 'numbers' ? '8' : '7',
+    fill: mode === 'numbers' ? '#070b12' : '#38bdf8',
+    stroke: '#38bdf8',
+    'stroke-width': '2'
+  }));
+  const startLabel = createSvgEl('text', {
+    x: CX, y: CY + 23,
+    'text-anchor': 'middle',
+    fill: '#7c8da6',
+    'font-size': '10',
+    'font-family': 'monospace'
+  });
+  startLabel.textContent = 'START (0,0)';
+  svg.appendChild(startLabel);
+
+  // Character dots
+  for (let gx = -2; gx <= 2; gx++) {
+    for (let gy = -3; gy <= 3; gy++) {
+      if ((gy === -3 || gy === 3) && gx !== 0) continue;
+      if (gx === 0 && gy === 0) continue;
+
+      const x = CX + gx * STEP_X;
+      const y = CY + gy * STEP_Y;
+      const ch = rev[`${gx},${gy}`];
+
+      if (!ch) {
+        svg.appendChild(createSvgEl('circle', {
+          cx: x, cy: y, r: 4,
+          fill: '#22304a',
+          opacity: '0.6'
+        }));
+        continue;
+      }
+
+      const g = createSvgEl('g', { style: 'cursor:pointer' });
+      const circle = createSvgEl('circle', {
+        cx: x, cy: y, r: 16,
+        fill: '#101724',
+        stroke: '#38bdf8',
+        'stroke-width': '1.6'
+      });
+      const text = createSvgEl('text', {
+        x, y: y + 5,
+        'text-anchor': 'middle',
+        fill: '#e2e8f0',
+        'font-size': '14',
+        'font-weight': '700',
+        'font-family': 'sans-serif'
+      });
+      text.textContent = ch.toUpperCase();
+
+      g.appendChild(circle);
+      g.appendChild(text);
+
+      g.addEventListener('mouseenter', () => {
+        circle.setAttribute('fill', '#38bdf8');
+        text.setAttribute('fill', '#070b12');
+        el.refReadout.textContent = `${ch.toUpperCase()} → (${map[ch][0]}, ${map[ch][1]})`;
+      });
+      g.addEventListener('mouseleave', () => {
+        circle.setAttribute('fill', '#101724');
+        text.setAttribute('fill', '#e2e8f0');
+      });
+      g.addEventListener('click', () => {
+        el.rawInput.value += ch;
+        handleUpdate();
+        showToast(`Added "${ch.toUpperCase()}" to Level 1`);
+      });
+
+      svg.appendChild(g);
+    }
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 7. JOURNAL STORAGE & COORDINATION
+// -----------------------------------------------------------------------------
+function handleUpdate() {
+  const tokens = parseTokens(el.rawInput.value);
+  el.wordCount.textContent = `${tokens.length} Word${tokens.length === 1 ? '' : 's'}`;
+  renderCoordinates(tokens);
+  drawCipher();
+}
+
+function getEntries() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
+function refreshEntriesDropdown(selectedKey = '') {
+  const entries = getEntries();
+  el.savedDropdown.innerHTML = '<option value="">-- Load Saved Entry --</option>';
+  Object.keys(entries).sort().forEach(key => {
+    const opt = document.createElement('option');
+    opt.value = key;
+    const dateStr = entries[key].updatedAt
+      ? new Date(entries[key].updatedAt).toLocaleDateString()
+      : '';
+    opt.textContent = dateStr ? `${key} (${dateStr})` : key;
+    el.savedDropdown.appendChild(opt);
+  });
+  if (selectedKey && entries[selectedKey]) {
+    el.savedDropdown.value = selectedKey;
+  }
+}
+
+function saveCurrentEntry() {
+  const title = el.entryTitle.value.trim() || `Entry ${new Date().toISOString().slice(0, 10)}`;
+  const entries = getEntries();
+  entries[title] = {
+    title,
+    content: el.rawInput.value,
+    updatedAt: new Date().toISOString()
+  };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+  el.entryTitle.value = title;
+  refreshEntriesDropdown(title);
+  showToast(`Saved "${title}"`);
+}
+
+function loadSelectedEntry() {
+  const title = el.savedDropdown.value;
+  if (!title) return;
+  const entries = getEntries();
+  if (entries[title]) {
+    el.entryTitle.value = entries[title].title;
+    el.rawInput.value = entries[title].content;
+    handleUpdate();
+    showToast(`Loaded "${title}"`);
+  }
+}
+
+function newEntry() {
+  el.entryTitle.value = '';
+  el.rawInput.value = '';
+  el.savedDropdown.value = '';
+  handleUpdate();
+  el.rawInput.focus();
+}
+
+function deleteCurrentEntry() {
+  const title = el.savedDropdown.value || el.entryTitle.value.trim();
+  if (!title) {
+    showToast('Select or enter an entry title first');
+    return;
+  }
+  const entries = getEntries();
+  if (!entries[title]) {
+    showToast('Entry not found');
+    return;
+  }
+  delete entries[title];
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+  el.entryTitle.value = '';
+  refreshEntriesDropdown();
+  showToast(`Deleted "${title}"`);
+}
+
+function exportJSON() {
+  const data = JSON.stringify(getEntries(), null, 2);
+  const blob = new Blob([data], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.download = `tsaheylu_journal_backup_${new Date().toISOString().slice(0, 10)}.json`;
+  link.href = url;
+  link.click();
+  URL.revokeObjectURL(url);
+  showToast('Backup downloaded');
+}
+
+function importJSON(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result));
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Invalid format');
+      }
+      const merged = { ...getEntries(), ...parsed };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+      refreshEntriesDropdown();
+      showToast('Backup restored');
+    } catch {
+      showToast('Could not read backup file');
+    } finally {
+      event.target.value = '';
+    }
+  };
+  reader.readAsText(file);
+}
+
+// -----------------------------------------------------------------------------
+// 8. EVENTS & STARTUP
+// -----------------------------------------------------------------------------
+el.tabs.forEach(btn => {
+  btn.addEventListener('click', () => {
+    const target = btn.dataset.tab;
+    el.tabs.forEach(b => {
+      const active = b.dataset.tab === target;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-selected', String(active));
+    });
+    Object.entries(el.panels).forEach(([name, panel]) => {
+      const active = name === target;
+      panel.hidden = !active;
+      panel.classList.toggle('active', active);
+    });
+    if (target === 'studio') drawCipher();
+    if (target === 'reference') renderReferenceGrid();
+  });
+});
+
+el.rawInput.addEventListener('input', handleUpdate);
+el.lineStyleSelect.addEventListener('change', drawCipher);
+el.scaleSlider.addEventListener('input', drawCipher);
+el.showGuidesToggle.addEventListener('change', drawCipher);
+el.showLabelsToggle.addEventListener('change', drawCipher);
+el.savedDropdown.addEventListener('change', loadSelectedEntry);
+
+document.getElementById('btnNew').addEventListener('click', newEntry);
+document.getElementById('btnSave').addEventListener('click', saveCurrentEntry);
+document.getElementById('btnDelete').addEventListener('click', deleteCurrentEntry);
+document.getElementById('btnExportJson').addEventListener('click', exportJSON);
+el.importJsonInput.addEventListener('change', importJSON);
+
+document.getElementById('btnCopyCoords').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(el.coordDisplay.textContent);
+    showToast('Coordinates copied');
+  } catch {
+    showToast('Copy failed — select and copy manually');
+  }
+});
+
+document.getElementById('btnExportPng').addEventListener('click', exportCanvasImage);
+document.getElementById('btnExportSvg').addEventListener('click', exportSvgImage);
+
+el.decodeInput.addEventListener('input', decodeCoordinates);
+el.decodeModeSelect.addEventListener('change', decodeCoordinates);
+document.getElementById('btnUseCurrentCoords').addEventListener('click', () => {
+  el.decodeInput.value = el.coordDisplay.textContent;
+  decodeCoordinates();
+});
+document.getElementById('btnSendToStudio').addEventListener('click', () => {
+  const decoded = el.decodeOutput.textContent.trim();
+  if (!decoded || decoded.startsWith('Paste coordinates') || decoded.startsWith('No valid')) {
+    return;
+  }
+  el.rawInput.value = decoded;
+  handleUpdate();
+  document.querySelector('[data-tab="studio"]').click();
+});
+
+el.refModeSelect.addEventListener('change', renderReferenceGrid);
+window.addEventListener('resize', drawCipher);
+
+refreshEntriesDropdown();
+handleUpdate();
+renderReferenceGrid();
