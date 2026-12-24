@@ -84,8 +84,16 @@ function showToast(message) {
 // 2. TOKEN PARSER & COORDINATE OUTPUT
 // -----------------------------------------------------------------------------
 function parseTokens(rawText) {
-  const words = rawText.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return words.map(word => {
+  const rawParts = rawText
+    .toLowerCase()
+    .split(/[\s—–/\\-]+/)
+    .filter(Boolean);
+
+  const tokens = [];
+  for (const part of rawParts) {
+    const word = part.replace(/[^a-z0-9]/g, '');
+    if (!word) continue;
+
     const isNumeric = /^\d+$/.test(word);
     const sequence = [];
     for (const ch of word) {
@@ -93,8 +101,11 @@ function parseTokens(rawText) {
         sequence.push({ char: ch, vec: combinedGrid[ch] });
       }
     }
-    return { word, isNumeric, sequence };
-  });
+    if (sequence.length > 0) {
+      tokens.push({ word, isNumeric, sequence });
+    }
+  }
+  return tokens;
 }
 
 function renderCoordinates(tokens) {
@@ -197,8 +208,14 @@ function drawCipher() {
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, m.cssWidth, m.cssHeight);
 
+  const cs = getComputedStyle(document.documentElement);
+  const cCanvasBg = cs.getPropertyValue('--canvas-bg').trim() || '#0a0c0f';
+  const cScript = cs.getPropertyValue('--ink-script').trim() || '#38bdf8';
+  const cLabel = cs.getPropertyValue('--text-secondary').trim() || '#a1a9b8';
+  const cMuted = cs.getPropertyValue('--text-muted').trim() || '#70798a';
+
   if (tokens.length === 0) {
-    ctx.fillStyle = 'rgba(124, 141, 166, 0.55)';
+    ctx.fillStyle = cMuted;
     ctx.font = '13px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('Type text above to draw Tsaheylu script', m.cssWidth / 2, m.cssHeight / 2);
@@ -214,19 +231,19 @@ function drawCipher() {
     ctx.beginPath();
     ctx.arc(curX, curY, Math.max(1.8, 2.1 * Math.min(m.scale, 2)), 0, Math.PI * 2);
     if (tok.isNumeric) {
-      ctx.fillStyle = '#05080e';
+      ctx.fillStyle = cCanvasBg;
       ctx.fill();
-      ctx.strokeStyle = '#38bdf8';
+      ctx.strokeStyle = cScript;
       ctx.lineWidth = Math.max(1.1, 1.3 * Math.min(m.scale, 1.8));
       ctx.stroke();
     } else {
-      ctx.fillStyle = '#38bdf8';
+      ctx.fillStyle = cScript;
       ctx.fill();
     }
 
     // Glyph path (linear)
     if (tok.sequence.length > 0) {
-      ctx.strokeStyle = '#38bdf8';
+      ctx.strokeStyle = cScript;
       ctx.lineWidth = Math.max(1.15, 1.35 * Math.min(m.scale, 1.8));
       ctx.lineCap = 'round';
       ctx.lineJoin = 'miter';
@@ -257,7 +274,7 @@ function drawCipher() {
     }
 
     if (m.showLabels) {
-      ctx.fillStyle = 'rgba(161, 169, 184, 0.9)';
+      ctx.fillStyle = cLabel;
       ctx.font = `${m.labelFontSize}px monospace`;
       ctx.textAlign = 'center';
       ctx.fillText(tok.word, curX, labelY);
@@ -273,7 +290,8 @@ function isValidGridPoint(gx, gy) {
 }
 
 function drawMatrixGuides(cx, cy, gridStep) {
-  ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+  const cGuide = getComputedStyle(document.documentElement).getPropertyValue('--guide-dot').trim() || 'rgba(232,236,242,0.18)';
+  ctx.fillStyle = cGuide;
   for (let gx = -3; gx <= 3; gx++) {
     for (let gy = -3; gy <= 3; gy++) {
       if (!isValidGridPoint(gx, gy)) continue;
@@ -293,12 +311,14 @@ function getSafeFileTitle() {
 }
 
 function exportCanvasImage() {
+  const cs = getComputedStyle(document.documentElement);
+  const cCanvasBg = cs.getPropertyValue('--canvas-bg').trim() || '#0a0c0f';
   const exportCanvas = document.createElement('canvas');
   exportCanvas.width = el.canvas.width;
   exportCanvas.height = el.canvas.height;
   const expCtx = exportCanvas.getContext('2d');
 
-  expCtx.fillStyle = '#05080e';
+  expCtx.fillStyle = cCanvasBg;
   expCtx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
   expCtx.drawImage(el.canvas, 0, 0);
 
@@ -313,9 +333,15 @@ function exportSvgImage() {
   const tokens = parseTokens(el.rawInput.value);
   const showGuides = el.showGuidesToggle.checked;
   const m = getLayoutMetrics(tokens);
+  const cs = getComputedStyle(document.documentElement);
+  const cCanvasBg = cs.getPropertyValue('--canvas-bg').trim() || '#0a0c0f';
+  const cScript = cs.getPropertyValue('--ink-script').trim() || '#38bdf8';
+  const cLabel = cs.getPropertyValue('--text-secondary').trim() || '#a1a9b8';
+  const cGuide = cs.getPropertyValue('--guide-dot').trim() || 'rgba(232,236,242,0.18)';
+
   const parts = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${m.cssWidth}" height="${m.cssHeight}" viewBox="0 0 ${m.cssWidth} ${m.cssHeight}">`,
-    `<rect width="100%" height="100%" fill="#05080e"/>`
+    `<rect width="100%" height="100%" fill="${cCanvasBg}"/>`
   ];
 
   m.placements.forEach(({ tok, cx: curX, cy: curY, labelY }) => {
@@ -323,7 +349,7 @@ function exportSvgImage() {
       for (let gx = -3; gx <= 3; gx++) {
         for (let gy = -3; gy <= 3; gy++) {
           if (!isValidGridPoint(gx, gy)) continue;
-          parts.push(`<circle cx="${(curX + gx * m.gridStep).toFixed(2)}" cy="${(curY + gy * m.gridStep).toFixed(2)}" r="0.9" fill="rgba(148,163,184,0.22)"/>`);
+          parts.push(`<circle cx="${(curX + gx * m.gridStep).toFixed(2)}" cy="${(curY + gy * m.gridStep).toFixed(2)}" r="0.9" fill="${cGuide}"/>`);
         }
       }
     }
@@ -331,9 +357,9 @@ function exportSvgImage() {
     const anchorR = Math.max(1.8, 2.1 * Math.min(m.scale, 2)).toFixed(2);
     const strokeW = Math.max(1.15, 1.35 * Math.min(m.scale, 1.8)).toFixed(2);
     if (tok.isNumeric) {
-      parts.push(`<circle cx="${curX.toFixed(2)}" cy="${curY.toFixed(2)}" r="${anchorR}" fill="#05080e" stroke="#38bdf8" stroke-width="${Math.max(1.1, 1.3 * Math.min(m.scale, 1.8)).toFixed(2)}"/>`);
+      parts.push(`<circle cx="${curX.toFixed(2)}" cy="${curY.toFixed(2)}" r="${anchorR}" fill="${cCanvasBg}" stroke="${cScript}" stroke-width="${Math.max(1.1, 1.3 * Math.min(m.scale, 1.8)).toFixed(2)}"/>`);
     } else {
-      parts.push(`<circle cx="${curX.toFixed(2)}" cy="${curY.toFixed(2)}" r="${anchorR}" fill="#38bdf8"/>`);
+      parts.push(`<circle cx="${curX.toFixed(2)}" cy="${curY.toFixed(2)}" r="${anchorR}" fill="${cScript}"/>`);
     }
 
     if (tok.sequence.length > 0) {
@@ -346,7 +372,7 @@ function exportSvgImage() {
         const targetY = curY + vec[1] * m.gridStep;
 
         if (char === prevChar) {
-          loops.push(`<circle cx="${targetX.toFixed(2)}" cy="${targetY.toFixed(2)}" r="${Math.max(2.1, 2.6 * Math.min(m.scale, 1.8)).toFixed(2)}" fill="none" stroke="#38bdf8" stroke-width="${strokeW}"/>`);
+          loops.push(`<circle cx="${targetX.toFixed(2)}" cy="${targetY.toFixed(2)}" r="${Math.max(2.1, 2.6 * Math.min(m.scale, 1.8)).toFixed(2)}" fill="none" stroke="${cScript}" stroke-width="${strokeW}"/>`);
         } else {
           d += ` L ${targetX.toFixed(2)} ${targetY.toFixed(2)}`;
         }
@@ -354,13 +380,13 @@ function exportSvgImage() {
         prevChar = char;
       });
 
-      parts.push(`<path d="${d}" fill="none" stroke="#38bdf8" stroke-width="${strokeW}" stroke-linecap="round" stroke-linejoin="miter"/>`);
+      parts.push(`<path d="${d}" fill="none" stroke="${cScript}" stroke-width="${strokeW}" stroke-linecap="round" stroke-linejoin="miter"/>`);
       parts.push(...loops);
     }
 
     if (m.showLabels) {
       const safeWord = tok.word.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      parts.push(`<text x="${curX.toFixed(2)}" y="${labelY.toFixed(2)}" text-anchor="middle" fill="#a1a9b8" font-size="${m.labelFontSize}" font-family="monospace">${safeWord}</text>`);
+      parts.push(`<text x="${curX.toFixed(2)}" y="${labelY.toFixed(2)}" text-anchor="middle" fill="${cLabel}" font-size="${m.labelFontSize}" font-family="monospace">${safeWord}</text>`);
     }
   });
 
