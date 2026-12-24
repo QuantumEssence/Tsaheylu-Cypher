@@ -335,7 +335,7 @@ canvas {
 
 .ref-svg {
   width: 100%;
-  max-width: 400px;
+  max-width: 480px;
   height: auto;
   user-select: none;
 }

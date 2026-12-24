@@ -1,5 +1,5 @@
 // -----------------------------------------------------------------------------
-// 1. CARTESIAN 5x7 GRID MAPS
+// 1. CARTESIAN 7x7 GRID MAPS (NON-OVERLAPPING OUTER-RING NUMBERS)
 // -----------------------------------------------------------------------------
 const tsaheyluGrid = {
   a: [0, -1],  b: [0, -2],  c: [0, -3],
@@ -13,14 +13,16 @@ const tsaheyluGrid = {
 };
 
 const numberGrid = {
-  '1': [0, -1],  '2': [0, -3],  '3': [1, -1],
-  '4': [1, 0],   '5': [1, 1],   '6': [0, 1],
-  '7': [0, 3],   '8': [-1, 1],  '9': [-1, 0],
-  '0': [-1, -1]
+  '0': [1, -3],  '1': [2, -3],  '2': [3, 0],
+  '3': [2, 3],   '4': [1, 3],   '5': [-1, 3],
+  '6': [-2, 3],  '7': [-3, 0],  '8': [-2, -3],
+  '9': [-1, -3]
 };
 
+const combinedGrid = { ...tsaheyluGrid, ...numberGrid };
 const reverseLetters = buildReverseMap(tsaheyluGrid);
 const reverseNumbers = buildReverseMap(numberGrid);
+const reverseCombined = buildReverseMap(combinedGrid);
 
 function buildReverseMap(map) {
   const rev = {};
@@ -31,8 +33,8 @@ function buildReverseMap(map) {
 }
 
 const BASE_GRID_STEP = 5.5;
-const BASE_WORD_BOX_W = 38;
-const BASE_ROW_BOX_H = 46;
+const BASE_WORD_BOX_W = 46;
+const BASE_ROW_BOX_H = 48;
 const STORAGE_KEY = 'tsaheylu_journal_entries';
 
 const el = {
@@ -54,7 +56,6 @@ const el = {
   canvasBox: document.getElementById('canvasBox'),
   canvas: document.getElementById('cipherCanvas'),
   decodeInput: document.getElementById('decodeInput'),
-  decodeModeSelect: document.getElementById('decodeModeSelect'),
   decodeOutput: document.getElementById('decodeOutput'),
   refModeSelect: document.getElementById('refModeSelect'),
   refReadout: document.getElementById('refReadout'),
@@ -74,17 +75,16 @@ function showToast(message) {
 }
 
 // -----------------------------------------------------------------------------
-// 2. TOKEN PARSER & LEVEL 2 OUTPUT
+// 2. TOKEN PARSER & COORDINATE OUTPUT
 // -----------------------------------------------------------------------------
 function parseTokens(rawText) {
   const words = rawText.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return words.map(word => {
     const isNumeric = /^\d+$/.test(word);
-    const map = isNumeric ? numberGrid : tsaheyluGrid;
     const sequence = [];
     for (const ch of word) {
-      if (map[ch] !== undefined) {
-        sequence.push({ char: ch, vec: map[ch] });
+      if (combinedGrid[ch] !== undefined) {
+        sequence.push({ char: ch, vec: combinedGrid[ch] });
       }
     }
     return { word, isNumeric, sequence };
@@ -103,7 +103,7 @@ function renderCoordinates(tokens) {
 }
 
 // -----------------------------------------------------------------------------
-// 3. LEVEL 3: CANVAS RENDERER
+// 3. CANVAS RENDERER
 // -----------------------------------------------------------------------------
 function getLayoutMetrics(tokens) {
   const scale = parseFloat(el.scaleSlider.value) || 1;
@@ -168,7 +168,7 @@ function drawCipher() {
     ctx.fillStyle = 'rgba(124, 141, 166, 0.55)';
     ctx.font = '13px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('Type in Level 1 to draw Tsaheylu script', m.cssWidth / 2, m.cssHeight / 2);
+    ctx.fillText('Type text above to draw Tsaheylu script', m.cssWidth / 2, m.cssHeight / 2);
     return;
   }
 
@@ -245,11 +245,18 @@ function drawCipher() {
   });
 }
 
+function isValidGridPoint(gx, gy) {
+  if (Math.abs(gx) <= 2 && Math.abs(gy) <= 2) return true;
+  if (gy === -3 || gy === 3) return Math.abs(gx) <= 2;
+  if (gx === -3 || gx === 3) return gy === 0;
+  return false;
+}
+
 function drawMatrixGuides(cx, cy, gridStep) {
   ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
-  for (let gx = -2; gx <= 2; gx++) {
+  for (let gx = -3; gx <= 3; gx++) {
     for (let gy = -3; gy <= 3; gy++) {
-      if ((gy === -3 || gy === 3) && gx !== 0) continue;
+      if (!isValidGridPoint(gx, gy)) continue;
       ctx.beginPath();
       ctx.arc(cx + gx * gridStep, cy + gy * gridStep, 0.9, 0, Math.PI * 2);
       ctx.fill();
@@ -300,9 +307,9 @@ function exportSvgImage() {
     const curY = m.padY + row * m.rowBoxH + (m.rowBoxH - labelOffset * 2) / 2;
 
     if (showGuides) {
-      for (let gx = -2; gx <= 2; gx++) {
+      for (let gx = -3; gx <= 3; gx++) {
         for (let gy = -3; gy <= 3; gy++) {
-          if ((gy === -3 || gy === 3) && gx !== 0) continue;
+          if (!isValidGridPoint(gx, gy)) continue;
           parts.push(`<circle cx="${(curX + gx * m.gridStep).toFixed(2)}" cy="${(curY + gy * m.gridStep).toFixed(2)}" r="0.9" fill="rgba(148,163,184,0.22)"/>`);
         }
       }
@@ -373,13 +380,12 @@ function decodeCoordinates() {
     return;
   }
 
-  const lookup = el.decodeModeSelect.value === 'numbers' ? reverseNumbers : reverseLetters;
   const wordGroups = raw.split(',');
 
   const decodedWords = wordGroups.map(group => {
     const matches = [...group.matchAll(/\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)/g)];
     if (matches.length === 0) return '';
-    return matches.map(m => lookup[`${m[1]},${m[2]}`] ?? '?').join('');
+    return matches.map(m => reverseCombined[`${m[1]},${m[2]}`] ?? '?').join('');
   }).filter(Boolean);
 
   el.decodeOutput.textContent = decodedWords.length > 0
@@ -403,33 +409,33 @@ function renderReferenceGrid() {
   svg.innerHTML = '';
 
   const mode = el.refModeSelect.value;
-  const map = mode === 'numbers' ? numberGrid : tsaheyluGrid;
-  const rev = mode === 'numbers' ? reverseNumbers : reverseLetters;
+  const map = mode === 'numbers' ? numberGrid : mode === 'letters' ? tsaheyluGrid : combinedGrid;
+  const rev = mode === 'numbers' ? reverseNumbers : mode === 'letters' ? reverseLetters : reverseCombined;
 
-  const CX = 200;
-  const CY = 175;
-  const STEP_X = 64;
-  const STEP_Y = 46;
+  const CX = 240;
+  const CY = 188;
+  const STEP_X = 62;
+  const STEP_Y = 47;
 
-  // Grid lines
+  // Vertical grid lines (x: -2 to 2)
   for (let gx = -2; gx <= 2; gx++) {
     const x = CX + gx * STEP_X;
-    const yMin = gx === 0 ? -3 : -2;
-    const yMax = gx === 0 ? 3 : 2;
     svg.appendChild(createSvgEl('line', {
-      x1: x, y1: CY + yMin * STEP_Y,
-      x2: x, y2: CY + yMax * STEP_Y,
+      x1: x, y1: CY - 3 * STEP_Y,
+      x2: x, y2: CY + 3 * STEP_Y,
       stroke: '#22304a',
       'stroke-width': gx === 0 ? '1.6' : '1',
       'stroke-dasharray': gx === 0 ? 'none' : '3,3'
     }));
   }
 
+  // Horizontal grid lines (y: -2 to 2, plus center extending out to x: ±3)
   for (let gy = -2; gy <= 2; gy++) {
     const y = CY + gy * STEP_Y;
+    const xSpan = gy === 0 ? 3 : 2;
     svg.appendChild(createSvgEl('line', {
-      x1: CX - 2 * STEP_X, y1: y,
-      x2: CX + 2 * STEP_X, y2: y,
+      x1: CX - xSpan * STEP_X, y1: y,
+      x2: CX + xSpan * STEP_X, y2: y,
       stroke: '#22304a',
       'stroke-width': gy === 0 ? '1.6' : '1',
       'stroke-dasharray': gy === 0 ? 'none' : '3,3'
@@ -437,10 +443,10 @@ function renderReferenceGrid() {
   }
 
   // Axis labels
-  for (let gx = -2; gx <= 2; gx++) {
+  for (let gx = -3; gx <= 3; gx++) {
     const lbl = createSvgEl('text', {
       x: CX + gx * STEP_X,
-      y: 16,
+      y: 18,
       'text-anchor': 'middle',
       fill: '#7c8da6',
       'font-size': '11',
@@ -452,7 +458,7 @@ function renderReferenceGrid() {
 
   for (let gy = -3; gy <= 3; gy++) {
     const lbl = createSvgEl('text', {
-      x: 18,
+      x: 16,
       y: CY + gy * STEP_Y + 4,
       'text-anchor': 'middle',
       fill: '#7c8da6',
@@ -482,9 +488,9 @@ function renderReferenceGrid() {
   svg.appendChild(startLabel);
 
   // Character dots
-  for (let gx = -2; gx <= 2; gx++) {
+  for (let gx = -3; gx <= 3; gx++) {
     for (let gy = -3; gy <= 3; gy++) {
-      if ((gy === -3 || gy === 3) && gx !== 0) continue;
+      if (!isValidGridPoint(gx, gy)) continue;
       if (gx === 0 && gy === 0) continue;
 
       const x = CX + gx * STEP_X;
@@ -500,18 +506,21 @@ function renderReferenceGrid() {
         continue;
       }
 
+      const isDigit = /^\d$/.test(ch);
+      const strokeColor = isDigit ? '#fbbf24' : '#38bdf8';
+
       const g = createSvgEl('g', { style: 'cursor:pointer' });
       const circle = createSvgEl('circle', {
-        cx: x, cy: y, r: 16,
+        cx: x, cy: y, r: 15,
         fill: '#101724',
-        stroke: '#38bdf8',
+        stroke: strokeColor,
         'stroke-width': '1.6'
       });
       const text = createSvgEl('text', {
         x, y: y + 5,
         'text-anchor': 'middle',
         fill: '#e2e8f0',
-        'font-size': '14',
+        'font-size': '13',
         'font-weight': '700',
         'font-family': 'sans-serif'
       });
@@ -521,7 +530,7 @@ function renderReferenceGrid() {
       g.appendChild(text);
 
       g.addEventListener('mouseenter', () => {
-        circle.setAttribute('fill', '#38bdf8');
+        circle.setAttribute('fill', strokeColor);
         text.setAttribute('fill', '#070b12');
         el.refReadout.textContent = `${ch.toUpperCase()} → (${map[ch][0]}, ${map[ch][1]})`;
       });
@@ -532,7 +541,7 @@ function renderReferenceGrid() {
       g.addEventListener('click', () => {
         el.rawInput.value += ch;
         handleUpdate();
-        showToast(`Added "${ch.toUpperCase()}" to Level 1`);
+        showToast(`Added "${ch.toUpperCase()}" to text`);
       });
 
       svg.appendChild(g);
@@ -709,7 +718,6 @@ document.getElementById('btnExportPng').addEventListener('click', exportCanvasIm
 document.getElementById('btnExportSvg').addEventListener('click', exportSvgImage);
 
 el.decodeInput.addEventListener('input', decodeCoordinates);
-el.decodeModeSelect.addEventListener('change', decodeCoordinates);
 document.getElementById('btnUseCurrentCoords').addEventListener('click', () => {
   el.decodeInput.value = el.coordDisplay.textContent;
   decodeCoordinates();

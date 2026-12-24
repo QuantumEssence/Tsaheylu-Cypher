@@ -38,11 +38,10 @@
         </label>
       </section>
 
-      <!-- Level 1: Text -->
+      <!-- Text -->
       <section class="tier-panel">
         <div class="tier-header">
-          <span class="tier-badge">Level 1</span>
-          <span class="tier-title">Alphanumeric Text</span>
+          <span class="tier-badge">Text</span>
           <span id="wordCount" class="meta-text">0 Words</span>
         </div>
         <textarea
@@ -53,11 +52,10 @@
         >Pearl Lue Essence 2026</textarea>
       </section>
 
-      <!-- Level 2: Coordinates -->
+      <!-- Coordinates -->
       <section class="tier-panel">
         <div class="tier-header">
-          <span class="tier-badge">Level 2</span>
-          <span class="tier-title">Ordered Coordinates</span>
+          <span class="tier-badge">Coordinates</span>
           <div class="header-actions">
             <button id="btnCopyCoords" type="button" class="btn-inline">Copy</button>
           </div>
@@ -65,11 +63,10 @@
         <div id="coordDisplay" class="coordinates-area" aria-live="polite"></div>
       </section>
 
-      <!-- Level 3: Canvas Script -->
+      <!-- Script -->
       <section class="tier-panel">
         <div class="tier-header">
-          <span class="tier-badge">Level 3</span>
-          <span class="tier-title">Tsaheylu Script</span>
+          <span class="tier-badge">Script</span>
           <div class="canvas-toolbar">
             <select id="lineStyleSelect" aria-label="Line style">
               <option value="linear">Linear</option>
@@ -104,11 +101,7 @@
           <span class="tier-badge">Input</span>
           <span class="tier-title">Paste Coordinates (words separated by commas)</span>
           <div class="header-actions">
-            <select id="decodeModeSelect" aria-label="Decode map">
-              <option value="letters">Letters (a–z)</option>
-              <option value="numbers">Numbers (0–9)</option>
-            </select>
-            <button id="btnUseCurrentCoords" type="button" class="btn-inline">Use Level 2</button>
+            <button id="btnUseCurrentCoords" type="button" class="btn-inline">Use Current</button>
           </div>
         </div>
         <textarea
@@ -136,9 +129,10 @@
       <div class="tier-panel">
         <div class="tier-header">
           <span class="tier-badge">Map</span>
-          <span class="tier-title">5&times;7 Cartesian Reference Grid</span>
+          <span class="tier-title">7&times;7 Outer-Ring Reference Grid</span>
           <div class="header-actions">
             <select id="refModeSelect" aria-label="Reference map mode">
+              <option value="all">All (a–z &amp; 0–9)</option>
               <option value="letters">Letters (a–z)</option>
               <option value="numbers">Numbers (0–9)</option>
             </select>
@@ -146,9 +140,9 @@
           </div>
         </div>
         <div class="ref-container">
-          <svg id="refGridSvg" viewBox="0 0 400 350" class="ref-svg" role="img" aria-label="Tsaheylu Cipher reference grid"></svg>
+          <svg id="refGridSvg" viewBox="0 0 480 370" class="ref-svg" role="img" aria-label="Tsaheylu Cipher reference grid"></svg>
           <p class="ref-hint">
-            Every word starts at the center dot <strong>(0, 0)</strong>. Solid center = letters, hollow ring = numbers. Repeated letters draw a small loop.
+            Every word starts at the center dot <strong>(0, 0)</strong>. Letters fill the inner grid and numbers sit on the outer ring—no overlap. Repeated characters draw a small loop.
           </p>
         </div>
       </div>
