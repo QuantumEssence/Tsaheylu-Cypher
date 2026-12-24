@@ -35,6 +35,10 @@ function buildReverseMap(map) {
 const BASE_GRID_STEP = 5.5;
 const BASE_WORD_BOX_W = 46;
 const BASE_ROW_BOX_H = 48;
+const MIN_SIZE_PT = 8;
+const MAX_SIZE_PT = 72;
+const DEFAULT_SIZE_PT = 18;
+const BASE_REF_PT = 14; // 14pt == 1.0x base glyph scale
 const STORAGE_KEY = 'tsaheylu_journal_entries';
 
 const el = {
@@ -49,7 +53,9 @@ const el = {
   rawInput: document.getElementById('rawInput'),
   wordCount: document.getElementById('wordCount'),
   coordDisplay: document.getElementById('coordDisplay'),
-  scaleSlider: document.getElementById('scaleSlider'),
+  sizeInput: document.getElementById('sizeInput'),
+  btnSizeDec: document.getElementById('btnSizeDec'),
+  btnSizeInc: document.getElementById('btnSizeInc'),
   showGuidesToggle: document.getElementById('showGuidesToggle'),
   showLabelsToggle: document.getElementById('showLabelsToggle'),
   canvasBox: document.getElementById('canvasBox'),
@@ -105,24 +111,85 @@ function renderCoordinates(tokens) {
 // -----------------------------------------------------------------------------
 // 3. CANVAS RENDERER
 // -----------------------------------------------------------------------------
+function getCurrentSizePt() {
+  const raw = parseInt(el.sizeInput.value, 10);
+  if (Number.isNaN(raw)) return DEFAULT_SIZE_PT;
+  return Math.min(MAX_SIZE_PT, Math.max(MIN_SIZE_PT, raw));
+}
+
+function setSizePt(nextVal) {
+  const clamped = Math.min(MAX_SIZE_PT, Math.max(MIN_SIZE_PT, Math.round(nextVal)));
+  el.sizeInput.value = String(clamped);
+  el.btnSizeDec.disabled = clamped <= MIN_SIZE_PT;
+  el.btnSizeInc.disabled = clamped >= MAX_SIZE_PT;
+  drawCipher();
+}
+
 function getLayoutMetrics(tokens) {
-  const scale = parseFloat(el.scaleSlider.value) || 1;
+  const sizePt = getCurrentSizePt();
+  const scale = sizePt / BASE_REF_PT;
   const gridStep = BASE_GRID_STEP * scale;
-  const wordBoxW = BASE_WORD_BOX_W * scale;
+  const baseWordBoxW = BASE_WORD_BOX_W * scale;
   const showLabels = el.showLabelsToggle.checked;
-  const rowBoxH = BASE_ROW_BOX_H * scale + (showLabels ? 14 : 0);
+  const labelFontSize = Math.max(10, Math.min(13, Math.round(sizePt * 0.65)));
+  const labelBandH = showLabels ? labelFontSize + 10 : 0;
+  const glyphBoxH = BASE_ROW_BOX_H * scale;
+  const rowBoxH = glyphBoxH + labelBandH;
+  const wordGap = Math.max(6, Math.round(6 * Math.min(scale, 1.5)));
 
   const boxRect = el.canvasBox.getBoundingClientRect();
-  const availableWidth = Math.max(boxRect.width - 28, 260);
-  const padX = Math.max(18, 20 * scale * 0.8);
-  const padY = Math.max(18, 20 * scale * 0.8);
+  const availableWidth = Math.max(boxRect.width - 32, 260);
+  const padX = Math.max(16, Math.round(16 * Math.min(scale, 1.5)));
+  const padY = Math.max(16, Math.round(16 * Math.min(scale, 1.5)));
+  const innerMaxW = Math.max(availableWidth - padX * 2, baseWordBoxW);
 
-  const cols = Math.max(1, Math.floor((availableWidth - padX * 2) / wordBoxW));
-  const cssWidth = Math.min(availableWidth, cols * wordBoxW + padX * 2);
-  const totalRows = Math.ceil(Math.max(tokens.length, 1) / cols);
+  // Measure each token so long words reserve enough space for their label
+  ctx.font = `${labelFontSize}px monospace`;
+  const tokenWidths = tokens.map(tok => {
+    const labelW = showLabels ? Math.ceil(ctx.measureText(tok.word).width) + 12 : 0;
+    return Math.max(baseWordBoxW, labelW);
+  });
+
+  // Flow tokens into rows without overlapping labels
+  const placements = [];
+  let row = 0;
+  let cursorX = 0;
+  let maxRowUsedW = 0;
+
+  tokens.forEach((tok, idx) => {
+    const cellW = tokenWidths[idx];
+    if (cursorX > 0 && cursorX + cellW > innerMaxW) {
+      row += 1;
+      cursorX = 0;
+    }
+    const cx = padX + cursorX + cellW / 2;
+    const cy = padY + row * rowBoxH + glyphBoxH / 2;
+    const labelY = padY + row * rowBoxH + glyphBoxH + labelFontSize + 2;
+    placements.push({ tok, cx, cy, labelY, cellW });
+    cursorX += cellW;
+    if (cursorX > maxRowUsedW) maxRowUsedW = cursorX;
+    cursorX += wordGap;
+  });
+
+  const totalRows = Math.max(row + 1, 1);
+  const cssWidth = Math.min(
+    availableWidth,
+    Math.max(tokens.length > 0 ? maxRowUsedW + padX * 2 : 280, Math.min(availableWidth, 280))
+  );
   const cssHeight = totalRows * rowBoxH + padY * 2;
 
-  return { scale, gridStep, wordBoxW, rowBoxH, padX, padY, cols, cssWidth, cssHeight, showLabels };
+  return {
+    sizePt,
+    scale,
+    gridStep,
+    labelFontSize,
+    padX,
+    padY,
+    cssWidth,
+    cssHeight,
+    showLabels,
+    placements
+  };
 }
 
 function drawCipher() {
@@ -148,25 +215,19 @@ function drawCipher() {
     return;
   }
 
-  tokens.forEach((tok, idx) => {
-    const col = idx % m.cols;
-    const row = Math.floor(idx / m.cols);
-    const curX = m.padX + col * m.wordBoxW + m.wordBoxW / 2;
-    const labelOffset = m.showLabels ? 7 : 0;
-    const curY = m.padY + row * m.rowBoxH + (m.rowBoxH - labelOffset * 2) / 2;
-
+  m.placements.forEach(({ tok, cx: curX, cy: curY, labelY }) => {
     if (showGuides) {
       drawMatrixGuides(curX, curY, m.gridStep);
     }
 
     // Center anchor dot
     ctx.beginPath();
-    ctx.arc(curX, curY, 2.1 * Math.min(m.scale, 1.4), 0, Math.PI * 2);
+    ctx.arc(curX, curY, Math.max(1.8, 2.1 * Math.min(m.scale, 2)), 0, Math.PI * 2);
     if (tok.isNumeric) {
       ctx.fillStyle = '#05080e';
       ctx.fill();
       ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 1.3;
+      ctx.lineWidth = Math.max(1.1, 1.3 * Math.min(m.scale, 1.8));
       ctx.stroke();
     } else {
       ctx.fillStyle = '#38bdf8';
@@ -176,7 +237,7 @@ function drawCipher() {
     // Glyph path (linear)
     if (tok.sequence.length > 0) {
       ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = Math.max(1.3, 1.35 * Math.min(m.scale, 1.4));
+      ctx.lineWidth = Math.max(1.15, 1.35 * Math.min(m.scale, 1.8));
       ctx.lineCap = 'round';
       ctx.lineJoin = 'miter';
 
@@ -192,7 +253,7 @@ function drawCipher() {
         if (char === prevChar) {
           ctx.stroke();
           ctx.beginPath();
-          ctx.arc(targetX, targetY, 2.6 * Math.min(m.scale, 1.4), 0, Math.PI * 2);
+          ctx.arc(targetX, targetY, Math.max(2.1, 2.6 * Math.min(m.scale, 1.8)), 0, Math.PI * 2);
           ctx.stroke();
           ctx.beginPath();
           ctx.moveTo(targetX, targetY);
@@ -206,10 +267,10 @@ function drawCipher() {
     }
 
     if (m.showLabels) {
-      ctx.fillStyle = 'rgba(148, 163, 184, 0.8)';
-      ctx.font = '11px monospace';
+      ctx.fillStyle = 'rgba(161, 169, 184, 0.9)';
+      ctx.font = `${m.labelFontSize}px monospace`;
       ctx.textAlign = 'center';
-      ctx.fillText(tok.word, curX, m.padY + (row + 1) * m.rowBoxH - 4);
+      ctx.fillText(tok.word, curX, labelY);
     }
   });
 }
@@ -267,13 +328,7 @@ function exportSvgImage() {
     `<rect width="100%" height="100%" fill="#05080e"/>`
   ];
 
-  tokens.forEach((tok, idx) => {
-    const col = idx % m.cols;
-    const row = Math.floor(idx / m.cols);
-    const curX = m.padX + col * m.wordBoxW + m.wordBoxW / 2;
-    const labelOffset = m.showLabels ? 7 : 0;
-    const curY = m.padY + row * m.rowBoxH + (m.rowBoxH - labelOffset * 2) / 2;
-
+  m.placements.forEach(({ tok, cx: curX, cy: curY, labelY }) => {
     if (showGuides) {
       for (let gx = -3; gx <= 3; gx++) {
         for (let gy = -3; gy <= 3; gy++) {
@@ -283,15 +338,15 @@ function exportSvgImage() {
       }
     }
 
-    const anchorR = (2.1 * Math.min(m.scale, 1.4)).toFixed(2);
+    const anchorR = Math.max(1.8, 2.1 * Math.min(m.scale, 2)).toFixed(2);
+    const strokeW = Math.max(1.15, 1.35 * Math.min(m.scale, 1.8)).toFixed(2);
     if (tok.isNumeric) {
-      parts.push(`<circle cx="${curX.toFixed(2)}" cy="${curY.toFixed(2)}" r="${anchorR}" fill="#05080e" stroke="#38bdf8" stroke-width="1.3"/>`);
+      parts.push(`<circle cx="${curX.toFixed(2)}" cy="${curY.toFixed(2)}" r="${anchorR}" fill="#05080e" stroke="#38bdf8" stroke-width="${Math.max(1.1, 1.3 * Math.min(m.scale, 1.8)).toFixed(2)}"/>`);
     } else {
       parts.push(`<circle cx="${curX.toFixed(2)}" cy="${curY.toFixed(2)}" r="${anchorR}" fill="#38bdf8"/>`);
     }
 
     if (tok.sequence.length > 0) {
-      const strokeW = Math.max(1.3, 1.35 * Math.min(m.scale, 1.4)).toFixed(2);
       let d = `M ${curX.toFixed(2)} ${curY.toFixed(2)}`;
       let prevChar = '';
       const loops = [];
@@ -301,7 +356,7 @@ function exportSvgImage() {
         const targetY = curY + vec[1] * m.gridStep;
 
         if (char === prevChar) {
-          loops.push(`<circle cx="${targetX.toFixed(2)}" cy="${targetY.toFixed(2)}" r="${(2.6 * Math.min(m.scale, 1.4)).toFixed(2)}" fill="none" stroke="#38bdf8" stroke-width="${strokeW}"/>`);
+          loops.push(`<circle cx="${targetX.toFixed(2)}" cy="${targetY.toFixed(2)}" r="${Math.max(2.1, 2.6 * Math.min(m.scale, 1.8)).toFixed(2)}" fill="none" stroke="#38bdf8" stroke-width="${strokeW}"/>`);
         } else {
           d += ` L ${targetX.toFixed(2)} ${targetY.toFixed(2)}`;
         }
@@ -315,7 +370,7 @@ function exportSvgImage() {
 
     if (m.showLabels) {
       const safeWord = tok.word.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      parts.push(`<text x="${curX.toFixed(2)}" y="${(m.padY + (row + 1) * m.rowBoxH - 4).toFixed(2)}" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="monospace">${safeWord}</text>`);
+      parts.push(`<text x="${curX.toFixed(2)}" y="${labelY.toFixed(2)}" text-anchor="middle" fill="#a1a9b8" font-size="${m.labelFontSize}" font-family="monospace">${safeWord}</text>`);
     }
   });
 
@@ -811,7 +866,17 @@ el.tabs.forEach(btn => {
 });
 
 el.rawInput.addEventListener('input', handleUpdate);
-el.scaleSlider.addEventListener('input', drawCipher);
+el.btnSizeDec.addEventListener('click', () => setSizePt(getCurrentSizePt() - 1));
+el.btnSizeInc.addEventListener('click', () => setSizePt(getCurrentSizePt() + 1));
+el.sizeInput.addEventListener('input', () => {
+  const val = parseInt(el.sizeInput.value, 10);
+  if (!Number.isNaN(val) && val >= MIN_SIZE_PT && val <= MAX_SIZE_PT) {
+    el.btnSizeDec.disabled = val <= MIN_SIZE_PT;
+    el.btnSizeInc.disabled = val >= MAX_SIZE_PT;
+    drawCipher();
+  }
+});
+el.sizeInput.addEventListener('change', () => setSizePt(getCurrentSizePt()));
 el.showGuidesToggle.addEventListener('change', drawCipher);
 el.showLabelsToggle.addEventListener('change', drawCipher);
 el.savedDropdown.addEventListener('change', loadSelectedEntry);
