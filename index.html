@@ -4,7 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tsaheylu Cipher &amp; Journal</title>
-  <meta name="description" content="Encode, decode, and archive words and numbers in Tsaheylu radial coordinate script." />
+  <meta name="description" content="Encode, decode, trace, and archive words and numbers in Tsaheylu Script — a 7×7 Cartesian coordinate-based constructed script." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Tsaheylu Cipher — Radial Coordinate Script" />
+  <meta property="og:description" content="Encode, decode, trace, and archive words and numbers in Tsaheylu Script — a 7×7 Cartesian coordinate-based constructed script." />
+  <meta property="og:url" content="https://quantumessence.github.io/Tsaheylu-Cypher/" />
+  <meta property="og:image" content="https://quantumessence.github.io/Tsaheylu-Cypher/preview.svg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%230f1114'/%3E%3Ccircle cx='12' cy='12' r='2.2' fill='%2338bdf8'/%3E%3Cpath d='M12 4.5v15M4.5 12h15' stroke='%2338bdf8' stroke-opacity='0.35' stroke-width='1.5'/%3E%3Cpath d='M12 12L17 7v5l-5 5-5-5' fill='none' stroke='%2338bdf8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -17,7 +24,10 @@
           <path d="M12 12L17 7v5l-5 5-5-5" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
         <div>
-          <h1>Tsaheylu Cipher</h1>
+          <div class="brand-title-row">
+            <h1>Tsaheylu Cipher</h1>
+            <span class="version-badge">v1.1</span>
+          </div>
           <p class="subtitle">Radial coordinate script and journal</p>
         </div>
       </div>
@@ -56,7 +66,7 @@
           class="alphanumeric-area"
           placeholder="Type words or numbers"
           aria-label="Alphanumeric text input"
-        >Pearl Lue Essence 2026</textarea>
+        >Hello Universe</textarea>
       </section>
 
       <section class="tier-panel">
@@ -105,13 +115,16 @@
               <input type="checkbox" id="showLabelsToggle" />
               <span>Labels</span>
             </label>
+            <button id="btnTrace" type="button" class="btn-inline" aria-pressed="false">Trace</button>
             <button id="btnExportPng" type="button" class="btn-inline">PNG</button>
             <button id="btnExportSvg" type="button" class="btn-inline">SVG</button>
+            <button id="btnExportGif" type="button" class="btn-inline">GIF</button>
           </div>
         </div>
         <div class="canvas-container" id="canvasBox">
           <canvas id="cipherCanvas" aria-label="Rendered Tsaheylu cipher script"></canvas>
         </div>
+        <div id="glyphInspector" class="glyph-inspector" aria-live="polite">Hover a glyph to inspect its (x, y) vector path</div>
       </section>
 
       <section class="tier-panel">
@@ -121,6 +134,7 @@
           </div>
           <div class="header-actions">
             <button id="btnCopyCoords" type="button" class="btn-inline">Copy</button>
+            <button id="btnShareSignal" type="button" class="btn-inline">Share link</button>
           </div>
         </div>
         <div id="coordDisplay" class="coordinates-area" aria-live="polite"></div>
@@ -133,7 +147,7 @@
         <div class="tier-header">
           <div class="tier-label-group">
             <span class="section-label">Coordinates</span>
-            <span class="tier-title">Comma between words</span>
+            <span class="tier-title">Preserves punctuation and line breaks</span>
           </div>
           <div class="header-actions">
             <button id="btnUseCurrentCoords" type="button" class="btn-inline">Use current</button>

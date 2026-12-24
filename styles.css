@@ -132,6 +132,26 @@ body {
   color: var(--ink-script);
 }
 
+.brand-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.version-badge {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 1px 6px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
 .app-header h1 {
   font-size: 1.125rem;
   font-weight: 500;
@@ -380,6 +400,12 @@ body {
   transform: scale(0.98);
 }
 
+.btn-inline[aria-pressed="true"] {
+  background: var(--surface-active);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
 .size-stepper {
   display: inline-flex;
   align-items: center;
@@ -477,7 +503,8 @@ body {
   padding: var(--space-4);
   font-size: 0.9375rem;
   font-family: var(--font-mono);
-  resize: vertical;
+  resize: none;
+  overflow-y: hidden;
   line-height: 1.55;
 }
 
@@ -492,8 +519,7 @@ body {
   font-variant-numeric: tabular-nums;
   font-size: 0.8125rem;
   color: var(--ink-coord);
-  max-height: 128px;
-  overflow-y: auto;
+  min-height: 52px;
   white-space: pre-wrap;
   word-break: break-word;
   line-height: 1.65;
@@ -507,6 +533,8 @@ body {
   color: var(--text);
   min-height: 76px;
   line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 /* Script Canvas — primary visual moment */
@@ -525,6 +553,41 @@ canvas {
   border-radius: var(--radius-control);
   display: block;
   max-width: 100%;
+}
+
+canvas.is-inspecting {
+  cursor: crosshair;
+}
+
+.glyph-inspector {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding: var(--space-2) var(--space-4);
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+.glyph-inspector .inspector-word {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.glyph-inspector .inspector-tag {
+  color: var(--ink-digit);
+  font-size: 0.6875rem;
+}
+
+.glyph-inspector .inspector-path {
+  color: var(--ink-coord);
+  word-break: break-word;
 }
 
 /* Reference Grid Map — secondary visual moment */

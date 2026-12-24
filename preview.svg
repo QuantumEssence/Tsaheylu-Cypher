@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="210" viewBox="0 0 520 210" role="img" aria-label="Tsaheylu Script rendering of Hello Universe">
+  <rect width="520" height="210" rx="12" fill="#0a0c0f" />
+  <rect x="0.5" y="0.5" width="519" height="209" rx="11.5" fill="none" stroke="#e8ecf2" stroke-opacity="0.08" />
+
+  <!-- Subtle 7x7 lattice guide dots for "hello" (center 155, 92, step 15) -->
+  <g fill="#e8ecf2" fill-opacity="0.18">
+    <circle cx="125" cy="47" r="1.1" /><circle cx="140" cy="47" r="1.1" /><circle cx="155" cy="47" r="1.1" /><circle cx="170" cy="47" r="1.1" /><circle cx="185" cy="47" r="1.1" />
+    <circle cx="125" cy="62" r="1.1" /><circle cx="140" cy="62" r="1.1" /><circle cx="155" cy="62" r="1.1" /><circle cx="170" cy="62" r="1.1" /><circle cx="185" cy="62" r="1.1" />
+    <circle cx="125" cy="77" r="1.1" /><circle cx="140" cy="77" r="1.1" /><circle cx="155" cy="77" r="1.1" /><circle cx="170" cy="77" r="1.1" /><circle cx="185" cy="77" r="1.1" />
+    <circle cx="110" cy="92" r="1.1" /><circle cx="125" cy="92" r="1.1" /><circle cx="140" cy="92" r="1.1" /><circle cx="170" cy="92" r="1.1" /><circle cx="185" cy="92" r="1.1" /><circle cx="200" cy="92" r="1.1" />
+    <circle cx="125" cy="107" r="1.1" /><circle cx="140" cy="107" r="1.1" /><circle cx="155" cy="107" r="1.1" /><circle cx="170" cy="107" r="1.1" /><circle cx="185" cy="107" r="1.1" />
+    <circle cx="125" cy="122" r="1.1" /><circle cx="140" cy="122" r="1.1" /><circle cx="155" cy="122" r="1.1" /><circle cx="170" cy="122" r="1.1" /><circle cx="185" cy="122" r="1.1" />
+    <circle cx="125" cy="137" r="1.1" /><circle cx="140" cy="137" r="1.1" /><circle cx="155" cy="137" r="1.1" /><circle cx="170" cy="137" r="1.1" /><circle cx="185" cy="137" r="1.1" />
+  </g>
+
+  <!-- Subtle 7x7 lattice guide dots for "universe" (center 365, 92, step 15) -->
+  <g fill="#e8ecf2" fill-opacity="0.18">
+    <circle cx="335" cy="47" r="1.1" /><circle cx="350" cy="47" r="1.1" /><circle cx="365" cy="47" r="1.1" /><circle cx="380" cy="47" r="1.1" /><circle cx="395" cy="47" r="1.1" />
+    <circle cx="335" cy="62" r="1.1" /><circle cx="350" cy="62" r="1.1" /><circle cx="365" cy="62" r="1.1" /><circle cx="380" cy="62" r="1.1" /><circle cx="395" cy="62" r="1.1" />
+    <circle cx="335" cy="77" r="1.1" /><circle cx="350" cy="77" r="1.1" /><circle cx="365" cy="77" r="1.1" /><circle cx="380" cy="77" r="1.1" /><circle cx="395" cy="77" r="1.1" />
+    <circle cx="320" cy="92" r="1.1" /><circle cx="335" cy="92" r="1.1" /><circle cx="350" cy="92" r="1.1" /><circle cx="380" cy="92" r="1.1" /><circle cx="395" cy="92" r="1.1" /><circle cx="410" cy="92" r="1.1" />
+    <circle cx="335" cy="107" r="1.1" /><circle cx="350" cy="107" r="1.1" /><circle cx="365" cy="107" r="1.1" /><circle cx="380" cy="107" r="1.1" /><circle cx="395" cy="107" r="1.1" />
+    <circle cx="335" cy="122" r="1.1" /><circle cx="350" cy="122" r="1.1" /><circle cx="365" cy="122" r="1.1" /><circle cx="380" cy="122" r="1.1" /><circle cx="395" cy="122" r="1.1" />
+    <circle cx="335" cy="137" r="1.1" /><circle cx="350" cy="137" r="1.1" /><circle cx="365" cy="137" r="1.1" /><circle cx="380" cy="137" r="1.1" /><circle cx="395" cy="137" r="1.1" />
+  </g>
+
+  <!-- Glyph 1: "hello" -> (0,0) (1,0) (1,-1) (2,2) (2,2)[loop] (0,2) -->
+  <circle cx="155" cy="92" r="3.4" fill="#38bdf8" />
+  <path d="M 155 92 L 170 92 L 170 77 L 185 122 L 155 122" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="miter" />
+  <circle cx="185" cy="122" r="5" fill="none" stroke="#38bdf8" stroke-width="2.2" />
+
+  <!-- Glyph 2: "universe" -> (0,0) (-1,0) (0,1) (2,0) (-2,0) (1,-1) (-1,1) (-2,2) (1,-1) -->
+  <circle cx="365" cy="92" r="3.4" fill="#38bdf8" />
+  <path d="M 365 92 L 350 92 L 365 107 L 395 92 L 335 92 L 380 77 L 350 107 L 335 122 L 380 77" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="miter" />
+
+  <!-- Labels -->
+  <text x="155" y="168" text-anchor="middle" fill="#a1a9b8" font-size="13" font-family="ui-monospace, Consolas, monospace">hello</text>
+  <text x="365" y="168" text-anchor="middle" fill="#a1a9b8" font-size="13" font-family="ui-monospace, Consolas, monospace">universe</text>
+  <text x="260" y="194" text-anchor="middle" fill="#70798a" font-size="11" font-family="ui-monospace, Consolas, monospace">TSAHEYLU SCRIPT · 7×7 CARTESIAN LATTICE · (0,0) ORIGIN</text>
+</svg>
